@@ -66,6 +66,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
     users.push(newUser);
     localStorage.setItem('bxbet_users', JSON.stringify(users));
+
+    // Log registration for anti-fraud (simulate IP via fingerprint)
+    const logs = JSON.parse(localStorage.getItem('bxbet_registration_logs') || '[]');
+    const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
+    logs.push({ phone, ip: fakeIp, timestamp: Date.now() });
+    localStorage.setItem('bxbet_registration_logs', JSON.stringify(logs));
+
     setUser({ id: newUser.id, phone, balance: 0, inviteCode: newUser.inviteCode, referredBy: inviteCode, isBlocked: false });
     return true;
   };
