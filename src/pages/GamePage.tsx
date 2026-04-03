@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Timer, History, ListOrdered } from 'lucide-react';
+import { Timer, History, ListOrdered, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 
 type GameMode = '30s' | '1m';
@@ -33,10 +34,52 @@ const getColor = (n: number) => {
 
 const getSize = (n: number) => (n >= 5 ? 'Big' : 'Small');
 
+const colorDotClass = (color: string) => {
+  if (color === 'green') return 'bg-neon-green';
+  if (color === 'red') return 'bg-neon-red';
+  return 'bg-neon-violet';
+};
+
+// Auto-profit: pick the number that minimizes payout
+const calculateAutoProfit = (bets: Bet[], currentPeriod: string): number => {
+  const periodBets = bets.filter(b => b.period === currentPeriod && !b.result);
+  if (periodBets.length === 0) return Math.floor(Math.random() * 10);
+
+  let minPayout = Infinity;
+  let bestNumber = 0;
+
+  for (let n = 0; n <= 9; n++) {
+    let totalPayout = 0;
+    const color = getColor(n);
+    const size = getSize(n);
+
+    for (const bet of periodBets) {
+      let won = false;
+      if (bet.type === 'color' && bet.value === color) won = true;
+      if (bet.type === 'number' && bet.value === String(n)) won = true;
+      if (bet.type === 'size' && bet.value === size) won = true;
+
+      if (won) {
+        const multiplier = bet.type === 'number' ? 9 : bet.value === 'violet' ? 4.5 : 2;
+        totalPayout += bet.amount * multiplier;
+      }
+    }
+
+    if (totalPayout < minPayout) {
+      minPayout = totalPayout;
+      bestNumber = n;
+    }
+  }
+
+  return bestNumber;
+};
+
 const GamePage = () => {
   const { user, updateBalance } = useAuth();
+  const navigate = useNavigate();
   const [mode, setMode] = useState<GameMode>('1m');
   const [timeLeft, setTimeLeft] = useState(60);
+  const [periodCounter, setPeriodCounter] = useState(1);
   const [period, setPeriod] = useState('');
   const [betAmount, setBetAmount] = useState('10');
   const [selectedBet, setSelectedBet] = useState<{ type: BetType; value: string } | null>(null);
@@ -44,25 +87,59 @@ const GamePage = () => {
   const [myBets, setMyBets] = useState<Bet[]>([]);
   const [activeTab, setActiveTab] = useState<'history' | 'mybets'>('history');
   const [isBettingOpen, setIsBettingOpen] = useState(true);
+  const myBetsRef = useRef<Bet[]>([]);
 
   const duration = mode === '30s' ? 30 : 60;
 
-  const generatePeriod = useCallback(() => {
-    const now = new Date();
-    return `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}${String(Math.floor(Date.now() / (duration * 1000))).slice(-4)}`;
-  }, [duration]);
+  // Keep ref in sync
+  useEffect(() => { myBetsRef.current = myBets; }, [myBets]);
 
+  // Generate period string
+  const generatePeriod = useCallback((counter: number) => {
+    const now = new Date();
+    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    return `${dateStr}${String(counter).padStart(4, '0')}`;
+  }, []);
+
+  // Load history from localStorage on mount
+  useEffect(() => {
+    const saved = JSON.parse(localStorage.getItem('bxbet_game_history') || '[]');
+    setHistory(saved.slice(0, 50));
+    // Determine starting counter
+    const lastCounter = parseInt(localStorage.getItem('bxbet_period_counter') || '0') + 1;
+    setPeriodCounter(lastCounter);
+    setPeriod(generatePeriod(lastCounter));
+  }, [generatePeriod]);
+
+  // Process round end
   const processResult = useCallback(() => {
-    const result = Math.floor(Math.random() * 10);
+    const adminManual = localStorage.getItem('bxbet_manual_result');
+    const autoProfit = localStorage.getItem('bxbet_auto_profit') === 'true';
+
+    let resultNumber: number;
+
+    if (adminManual) {
+      resultNumber = parseInt(adminManual);
+      localStorage.removeItem('bxbet_manual_result');
+    } else if (autoProfit) {
+      resultNumber = calculateAutoProfit(myBetsRef.current, period);
+    } else {
+      resultNumber = Math.floor(Math.random() * 10);
+    }
+
     const gameResult: GameResult = {
-      period: period,
-      number: result,
-      color: getColor(result),
-      size: getSize(result),
+      period,
+      number: resultNumber,
+      color: getColor(resultNumber),
+      size: getSize(resultNumber),
       timestamp: Date.now(),
     };
 
-    setHistory(prev => [gameResult, ...prev].slice(0, 50));
+    // Save to persistent history
+    const savedHistory = JSON.parse(localStorage.getItem('bxbet_game_history') || '[]');
+    const updatedHistory = [gameResult, ...savedHistory].slice(0, 100);
+    localStorage.setItem('bxbet_game_history', JSON.stringify(updatedHistory));
+    setHistory(updatedHistory.slice(0, 50));
 
     // Process bets
     setMyBets(prev => prev.map(bet => {
@@ -79,27 +156,39 @@ const GamePage = () => {
       return { ...bet, result: won ? 'win' : 'lose', payout };
     }));
 
-    setPeriod(generatePeriod());
+    // Increment period
+    setPeriodCounter(prev => {
+      const next = prev + 1;
+      localStorage.setItem('bxbet_period_counter', String(next));
+      setPeriod(generatePeriod(next));
+      return next;
+    });
+
+    // Reset betting state
+    setSelectedBet(null);
+    setIsBettingOpen(true);
   }, [period, generatePeriod, updateBalance]);
 
-  useEffect(() => {
-    setPeriod(generatePeriod());
-  }, [generatePeriod]);
-
+  // Timer loop
   useEffect(() => {
     const interval = setInterval(() => {
       setTimeLeft(prev => {
         if (prev <= 1) {
           processResult();
-          setIsBettingOpen(true);
           return duration;
         }
-        if (prev <= 5) setIsBettingOpen(false);
+        if (prev === 6) setIsBettingOpen(false);
         return prev - 1;
       });
     }, 1000);
     return () => clearInterval(interval);
   }, [duration, processResult]);
+
+  // Reset timer on mode change
+  useEffect(() => {
+    setTimeLeft(duration);
+    setIsBettingOpen(true);
+  }, [mode, duration]);
 
   const placeBet = () => {
     if (!selectedBet || !user) return;
@@ -113,12 +202,6 @@ const GamePage = () => {
     setMyBets(prev => [bet, ...prev]);
     setSelectedBet(null);
     toast.success(`Bet placed: ${selectedBet.value} - ৳${amount}`);
-  };
-
-  const colorDotClass = (color: string) => {
-    if (color === 'green') return 'bg-neon-green';
-    if (color === 'red') return 'bg-neon-red';
-    return 'bg-neon-violet';
   };
 
   return (
@@ -136,7 +219,7 @@ const GamePage = () => {
         {(['30s', '1m'] as GameMode[]).map(m => (
           <button
             key={m}
-            onClick={() => { setMode(m); setTimeLeft(m === '30s' ? 30 : 60); }}
+            onClick={() => setMode(m)}
             className={`flex-1 py-2 rounded-lg font-display text-sm font-semibold transition-all ${mode === m ? 'gradient-gold text-primary-foreground' : 'bg-surface-2 text-muted-foreground'}`}
           >
             {m === '30s' ? '30 Sec' : '1 Min'}
@@ -242,6 +325,11 @@ const GamePage = () => {
                 <span className="text-center text-foreground">{r.size}</span>
               </div>
             ))
+          )}
+          {history.length > 0 && (
+            <button onClick={() => navigate('/game-history')} className="w-full py-3 text-xs text-gold font-semibold flex items-center justify-center gap-1 hover:bg-surface-3 transition-colors">
+              View All Results <ChevronRight className="h-3 w-3" />
+            </button>
           )}
         </div>
       )}
