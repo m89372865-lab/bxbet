@@ -4,8 +4,11 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import BottomNav from "@/components/BottomNav";
+import FloatingSupport from "@/components/FloatingSupport";
+import AnnouncementPopup from "@/components/AnnouncementPopup";
 import HomePage from "./pages/HomePage";
 import GamePage from "./pages/GamePage";
+import GameHistoryPage from "./pages/GameHistoryPage";
 import WalletPage from "./pages/WalletPage";
 import PromotionPage from "./pages/PromotionPage";
 import AccountPage from "./pages/AccountPage";
@@ -26,6 +29,8 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => (
   <>
     {children}
     <BottomNav />
+    <FloatingSupport />
+    <AnnouncementPopup />
   </>
 );
 
@@ -38,6 +43,7 @@ const AppRoutes = () => {
       <Route path="/register" element={user ? <Navigate to="/" replace /> : <RegisterPage />} />
       <Route path="/" element={<ProtectedRoute><AppLayout><HomePage /></AppLayout></ProtectedRoute>} />
       <Route path="/game" element={<ProtectedRoute><AppLayout><GamePage /></AppLayout></ProtectedRoute>} />
+      <Route path="/game-history" element={<ProtectedRoute><AppLayout><GameHistoryPage /></AppLayout></ProtectedRoute>} />
       <Route path="/wallet" element={<ProtectedRoute><AppLayout><WalletPage /></AppLayout></ProtectedRoute>} />
       <Route path="/promotion" element={<ProtectedRoute><AppLayout><PromotionPage /></AppLayout></ProtectedRoute>} />
       <Route path="/account" element={<ProtectedRoute><AppLayout><AccountPage /></AppLayout></ProtectedRoute>} />
