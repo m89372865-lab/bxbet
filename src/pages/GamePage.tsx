@@ -3,7 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Timer, History, ListOrdered, ChevronRight } from 'lucide-react';
+import { Timer, History, ListOrdered, ChevronRight, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 
 type GameMode = '30s' | '1m';
@@ -40,38 +40,46 @@ const colorDotClass = (color: string) => {
   return 'bg-neon-violet';
 };
 
-// Auto-profit: pick the number that minimizes payout
-const calculateAutoProfit = (bets: Bet[], currentPeriod: string): number => {
-  const periodBets = bets.filter(b => b.period === currentPeriod && !b.result);
-  if (periodBets.length === 0) return Math.floor(Math.random() * 10);
-
-  let minPayout = Infinity;
-  let bestNumber = 0;
-
-  for (let n = 0; n <= 9; n++) {
-    let totalPayout = 0;
-    const color = getColor(n);
-    const size = getSize(n);
-
-    for (const bet of periodBets) {
-      let won = false;
-      if (bet.type === 'color' && bet.value === color) won = true;
-      if (bet.type === 'number' && bet.value === String(n)) won = true;
-      if (bet.type === 'size' && bet.value === size) won = true;
-
-      if (won) {
-        const multiplier = bet.type === 'number' ? 9 : bet.value === 'violet' ? 4.5 : 2;
-        totalPayout += bet.amount * multiplier;
-      }
-    }
-
-    if (totalPayout < minPayout) {
-      minPayout = totalPayout;
-      bestNumber = n;
-    }
+// Hybrid result logic: Manual > Auto-Profit > Random
+const calculateResult = (bets: Bet[], currentPeriod: string): number => {
+  // Priority 1: Manual override
+  const adminManual = localStorage.getItem('bxbet_manual_result');
+  if (adminManual) {
+    localStorage.removeItem('bxbet_manual_result');
+    return parseInt(adminManual);
   }
 
-  return bestNumber;
+  // Priority 2: Auto-profit (only if there are bets)
+  const periodBets = bets.filter(b => b.period === currentPeriod && !b.result);
+  const autoProfit = localStorage.getItem('bxbet_auto_profit') === 'true';
+
+  if (autoProfit && periodBets.length > 0) {
+    let minPayout = Infinity;
+    let bestNumber = 0;
+    for (let n = 0; n <= 9; n++) {
+      let totalPayout = 0;
+      const color = getColor(n);
+      const size = getSize(n);
+      for (const bet of periodBets) {
+        let won = false;
+        if (bet.type === 'color' && bet.value === color) won = true;
+        if (bet.type === 'number' && bet.value === String(n)) won = true;
+        if (bet.type === 'size' && bet.value === size) won = true;
+        if (won) {
+          const multiplier = bet.type === 'number' ? 9 : bet.value === 'violet' ? 4.5 : 2;
+          totalPayout += bet.amount * multiplier;
+        }
+      }
+      if (totalPayout < minPayout) {
+        minPayout = totalPayout;
+        bestNumber = n;
+      }
+    }
+    return bestNumber;
+  }
+
+  // Priority 3: Pure random fail-safe
+  return Math.floor(Math.random() * 10);
 };
 
 const GamePage = () => {
@@ -87,45 +95,29 @@ const GamePage = () => {
   const [myBets, setMyBets] = useState<Bet[]>([]);
   const [activeTab, setActiveTab] = useState<'history' | 'mybets'>('history');
   const [isBettingOpen, setIsBettingOpen] = useState(true);
+  const [showAllHistory, setShowAllHistory] = useState(false);
   const myBetsRef = useRef<Bet[]>([]);
 
   const duration = mode === '30s' ? 30 : 60;
 
-  // Keep ref in sync
   useEffect(() => { myBetsRef.current = myBets; }, [myBets]);
 
-  // Generate period string
   const generatePeriod = useCallback((counter: number) => {
     const now = new Date();
     const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
     return `${dateStr}${String(counter).padStart(4, '0')}`;
   }, []);
 
-  // Load history from localStorage on mount
   useEffect(() => {
     const saved = JSON.parse(localStorage.getItem('bxbet_game_history') || '[]');
-    setHistory(saved.slice(0, 50));
-    // Determine starting counter
+    setHistory(saved.slice(0, 100));
     const lastCounter = parseInt(localStorage.getItem('bxbet_period_counter') || '0') + 1;
     setPeriodCounter(lastCounter);
     setPeriod(generatePeriod(lastCounter));
   }, [generatePeriod]);
 
-  // Process round end
   const processResult = useCallback(() => {
-    const adminManual = localStorage.getItem('bxbet_manual_result');
-    const autoProfit = localStorage.getItem('bxbet_auto_profit') === 'true';
-
-    let resultNumber: number;
-
-    if (adminManual) {
-      resultNumber = parseInt(adminManual);
-      localStorage.removeItem('bxbet_manual_result');
-    } else if (autoProfit) {
-      resultNumber = calculateAutoProfit(myBetsRef.current, period);
-    } else {
-      resultNumber = Math.floor(Math.random() * 10);
-    }
+    const resultNumber = calculateResult(myBetsRef.current, period);
 
     const gameResult: GameResult = {
       period,
@@ -135,13 +127,11 @@ const GamePage = () => {
       timestamp: Date.now(),
     };
 
-    // Save to persistent history
     const savedHistory = JSON.parse(localStorage.getItem('bxbet_game_history') || '[]');
     const updatedHistory = [gameResult, ...savedHistory].slice(0, 100);
     localStorage.setItem('bxbet_game_history', JSON.stringify(updatedHistory));
-    setHistory(updatedHistory.slice(0, 50));
+    setHistory(updatedHistory);
 
-    // Process bets
     setMyBets(prev => prev.map(bet => {
       if (bet.period !== period || bet.result) return bet;
       let won = false;
@@ -156,7 +146,6 @@ const GamePage = () => {
       return { ...bet, result: won ? 'win' : 'lose', payout };
     }));
 
-    // Increment period
     setPeriodCounter(prev => {
       const next = prev + 1;
       localStorage.setItem('bxbet_period_counter', String(next));
@@ -164,12 +153,10 @@ const GamePage = () => {
       return next;
     });
 
-    // Reset betting state
     setSelectedBet(null);
     setIsBettingOpen(true);
   }, [period, generatePeriod, updateBalance]);
 
-  // Timer loop
   useEffect(() => {
     const interval = setInterval(() => {
       setTimeLeft(prev => {
@@ -184,7 +171,6 @@ const GamePage = () => {
     return () => clearInterval(interval);
   }, [duration, processResult]);
 
-  // Reset timer on mode change
   useEffect(() => {
     setTimeLeft(duration);
     setIsBettingOpen(true);
@@ -203,6 +189,8 @@ const GamePage = () => {
     setSelectedBet(null);
     toast.success(`Bet placed: ${selectedBet.value} - ৳${amount}`);
   };
+
+  const displayedHistory = showAllHistory ? history : history.slice(0, 10);
 
   return (
     <div className="pb-20 px-4 pt-4 max-w-lg mx-auto">
@@ -239,15 +227,9 @@ const GamePage = () => {
 
       {/* Color Buttons */}
       <div className="grid grid-cols-3 gap-2 mb-3">
-        <Button variant="green" className="h-12" onClick={() => setSelectedBet({ type: 'color', value: 'green' })} disabled={!isBettingOpen}>
-          Join Green
-        </Button>
-        <Button variant="violet" className="h-12" onClick={() => setSelectedBet({ type: 'color', value: 'violet' })} disabled={!isBettingOpen}>
-          Join Violet
-        </Button>
-        <Button variant="red" className="h-12" onClick={() => setSelectedBet({ type: 'color', value: 'red' })} disabled={!isBettingOpen}>
-          Join Red
-        </Button>
+        <Button variant="green" className="h-12" onClick={() => setSelectedBet({ type: 'color', value: 'green' })} disabled={!isBettingOpen}>Join Green</Button>
+        <Button variant="violet" className="h-12" onClick={() => setSelectedBet({ type: 'color', value: 'violet' })} disabled={!isBettingOpen}>Join Violet</Button>
+        <Button variant="red" className="h-12" onClick={() => setSelectedBet({ type: 'color', value: 'red' })} disabled={!isBettingOpen}>Join Red</Button>
       </div>
 
       {/* Number Grid */}
@@ -268,12 +250,8 @@ const GamePage = () => {
 
       {/* Size Buttons */}
       <div className="grid grid-cols-2 gap-2 mb-4">
-        <Button variant="outline" className="h-11 border-gold text-gold hover:bg-surface-3" onClick={() => setSelectedBet({ type: 'size', value: 'Big' })} disabled={!isBettingOpen}>
-          Big (5-9)
-        </Button>
-        <Button variant="outline" className="h-11 border-gold text-gold hover:bg-surface-3" onClick={() => setSelectedBet({ type: 'size', value: 'Small' })} disabled={!isBettingOpen}>
-          Small (0-4)
-        </Button>
+        <Button variant="outline" className="h-11 border-gold text-gold hover:bg-surface-3" onClick={() => setSelectedBet({ type: 'size', value: 'Big' })} disabled={!isBettingOpen}>Big (5-9)</Button>
+        <Button variant="outline" className="h-11 border-gold text-gold hover:bg-surface-3" onClick={() => setSelectedBet({ type: 'size', value: 'Small' })} disabled={!isBettingOpen}>Small (0-4)</Button>
       </div>
 
       {/* Bet Controls */}
@@ -291,9 +269,7 @@ const GamePage = () => {
           </div>
           <div className="flex gap-2">
             <Input value={betAmount} onChange={e => setBetAmount(e.target.value)} className="bg-surface-3 border-border" placeholder="Amount" />
-            <Button variant="gold" onClick={placeBet} className="px-6">
-              Confirm
-            </Button>
+            <Button variant="gold" onClick={placeBet} className="px-6">Confirm</Button>
           </div>
         </div>
       )}
@@ -317,19 +293,31 @@ const GamePage = () => {
           {history.length === 0 ? (
             <p className="text-center text-muted-foreground text-sm py-6">No results yet</p>
           ) : (
-            history.slice(0, 10).map((r, i) => (
-              <div key={i} className="grid grid-cols-4 gap-1 p-3 text-xs border-b border-border last:border-0">
-                <span className="text-muted-foreground truncate">{r.period.slice(-6)}</span>
-                <span className="text-center font-display font-bold text-foreground">{r.number}</span>
-                <div className="flex justify-center"><span className={`h-4 w-4 rounded-full ${colorDotClass(r.color)}`} /></div>
-                <span className="text-center text-foreground">{r.size}</span>
-              </div>
-            ))
-          )}
-          {history.length > 0 && (
-            <button onClick={() => navigate('/game-history')} className="w-full py-3 text-xs text-gold font-semibold flex items-center justify-center gap-1 hover:bg-surface-3 transition-colors">
-              View All Results <ChevronRight className="h-3 w-3" />
-            </button>
+            <>
+              {displayedHistory.map((r, i) => (
+                <div key={i} className="grid grid-cols-4 gap-1 p-3 text-xs border-b border-border last:border-0">
+                  <span className="text-muted-foreground truncate">{r.period.slice(-6)}</span>
+                  <span className="text-center font-display font-bold text-foreground">{r.number}</span>
+                  <div className="flex justify-center"><span className={`h-4 w-4 rounded-full ${colorDotClass(r.color)}`} /></div>
+                  <span className="text-center text-foreground">{r.size}</span>
+                </div>
+              ))}
+              {!showAllHistory && history.length > 10 && (
+                <button onClick={() => setShowAllHistory(true)} className="w-full py-3 text-xs text-gold font-semibold flex items-center justify-center gap-1 hover:bg-surface-3 transition-colors">
+                  Show More ({history.length - 10} more) <ChevronDown className="h-3 w-3" />
+                </button>
+              )}
+              {showAllHistory && (
+                <div className="flex">
+                  <button onClick={() => setShowAllHistory(false)} className="flex-1 py-3 text-xs text-muted-foreground font-semibold flex items-center justify-center gap-1 hover:bg-surface-3 transition-colors">
+                    Show Less
+                  </button>
+                  <button onClick={() => navigate('/game-history')} className="flex-1 py-3 text-xs text-gold font-semibold flex items-center justify-center gap-1 hover:bg-surface-3 transition-colors">
+                    Full History <ChevronRight className="h-3 w-3" />
+                  </button>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -340,7 +328,7 @@ const GamePage = () => {
           {myBets.length === 0 ? (
             <p className="text-center text-muted-foreground text-sm py-6">No bets placed</p>
           ) : (
-            myBets.slice(0, 10).map((b, i) => (
+            myBets.slice(0, 20).map((b, i) => (
               <div key={i} className="flex items-center justify-between p-3 border-b border-border last:border-0">
                 <div>
                   <p className="text-xs text-muted-foreground">{b.period.slice(-6)}</p>

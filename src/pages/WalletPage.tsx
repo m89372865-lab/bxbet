@@ -2,30 +2,51 @@ import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy, CheckCircle } from 'lucide-react';
+import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 
 type Tab = 'recharge' | 'withdraw';
 type PaymentMethod = 'bkash' | 'nagad' | 'rocket';
 
-interface Transaction {
+interface PaymentNumber {
   id: string;
-  type: Tab;
-  amount: number;
-  method: PaymentMethod;
-  status: 'pending' | 'approved' | 'rejected';
-  trxId?: string;
-  timestamp: number;
+  number: string;
+  label: 'Agent' | 'Personal';
+  active: boolean;
+  limit: number;
 }
 
-const getPaymentSettings = () => {
-  const defaults = {
-    bkash: { number: '01700000000', enabled: true },
-    nagad: { number: '01800000000', enabled: true },
-    rocket: { number: '01900000000', enabled: true },
+interface PaymentMethodConfig {
+  numbers: PaymentNumber[];
+  enabled: boolean;
+}
+
+interface PaymentSettingsV2 {
+  bkash: PaymentMethodConfig;
+  nagad: PaymentMethodConfig;
+  rocket: PaymentMethodConfig;
+  instructions: string;
+}
+
+const getPaymentSettings = (): PaymentSettingsV2 => {
+  const v2 = localStorage.getItem('bxbet_payment_settings_v2');
+  if (v2) return JSON.parse(v2);
+
+  // Fallback from v1
+  const v1 = JSON.parse(localStorage.getItem('bxbet_payment_settings') || '{}');
+  const defaults: PaymentSettingsV2 = {
+    bkash: { numbers: [], enabled: true },
+    nagad: { numbers: [], enabled: true },
+    rocket: { numbers: [], enabled: true },
+    instructions: "Please use 'Send Money' for Personal numbers and 'Cash Out' for Agent numbers.",
   };
-  const saved = localStorage.getItem('bxbet_payment_settings');
-  return saved ? JSON.parse(saved) : defaults;
+  (['bkash', 'nagad', 'rocket'] as const).forEach(m => {
+    if (v1[m]?.number) {
+      defaults[m].numbers = [{ id: '1', number: v1[m].number, label: 'Personal', active: true, limit: 25000 }];
+      defaults[m].enabled = v1[m].enabled ?? true;
+    }
+  });
+  return defaults;
 };
 
 const WalletPage = () => {
@@ -36,8 +57,11 @@ const WalletPage = () => {
   const [trxId, setTrxId] = useState('');
   const [walletNumber, setWalletNumber] = useState('');
   const [showAdminNumber, setShowAdminNumber] = useState(false);
+  const [selectedPayNum, setSelectedPayNum] = useState<PaymentNumber | null>(null);
 
   const paymentSettings = getPaymentSettings();
+
+  const activeNumbers = paymentSettings[method]?.numbers?.filter(n => n.active) || [];
 
   const handleRecharge = () => {
     const amt = parseInt(amount);
@@ -45,18 +69,30 @@ const WalletPage = () => {
     if (!paymentSettings[method]?.enabled) { toast.error(`${method} is currently disabled`); return; }
 
     if (!showAdminNumber) {
+      if (activeNumbers.length === 0) { toast.error('No active numbers for this method'); return; }
+      setSelectedPayNum(activeNumbers[0]);
       setShowAdminNumber(true);
       return;
     }
 
     if (!trxId.trim()) { toast.error('Enter Transaction ID'); return; }
 
-    const txn: Transaction = { id: crypto.randomUUID(), type: 'recharge', amount: amt, method, status: 'pending', trxId, timestamp: Date.now() };
+    const txn = {
+      id: crypto.randomUUID(),
+      type: 'recharge' as const,
+      amount: amt,
+      method,
+      status: 'pending' as const,
+      trxId,
+      timestamp: Date.now(),
+      userId: user?.id,
+      userPhone: user?.phone,
+    };
     const txns = JSON.parse(localStorage.getItem('bxbet_transactions') || '[]');
     txns.push(txn);
     localStorage.setItem('bxbet_transactions', JSON.stringify(txns));
     toast.success('Deposit request submitted! Awaiting approval.');
-    setAmount(''); setTrxId(''); setShowAdminNumber(false);
+    setAmount(''); setTrxId(''); setShowAdminNumber(false); setSelectedPayNum(null);
   };
 
   const handleWithdraw = () => {
@@ -65,9 +101,19 @@ const WalletPage = () => {
     if (!user || user.balance < amt) { toast.error('Insufficient balance'); return; }
     if (!walletNumber.trim()) { toast.error('Enter wallet number'); return; }
 
-    const txn: Transaction = { id: crypto.randomUUID(), type: 'withdraw', amount: amt, method, status: 'pending', timestamp: Date.now() };
+    const txn = {
+      id: crypto.randomUUID(),
+      type: 'withdraw' as const,
+      amount: amt,
+      method,
+      status: 'pending' as const,
+      timestamp: Date.now(),
+      walletNumber,
+      userId: user?.id,
+      userPhone: user?.phone,
+    };
     const txns = JSON.parse(localStorage.getItem('bxbet_transactions') || '[]');
-    txns.push({ ...txn, walletNumber });
+    txns.push(txn);
     localStorage.setItem('bxbet_transactions', JSON.stringify(txns));
     toast.success('Withdrawal request submitted!');
     setAmount(''); setWalletNumber('');
@@ -99,7 +145,7 @@ const WalletPage = () => {
         {(['bkash', 'nagad', 'rocket'] as PaymentMethod[]).map(m => (
           <button
             key={m}
-            onClick={() => setMethod(m)}
+            onClick={() => { setMethod(m); setShowAdminNumber(false); setSelectedPayNum(null); }}
             disabled={!paymentSettings[m]?.enabled}
             className={`flex-1 py-3 rounded-lg text-center text-sm font-semibold transition-all ${
               method === m ? 'border-2 border-gold bg-surface-2' : 'bg-surface-2 border-2 border-transparent'
@@ -123,15 +169,70 @@ const WalletPage = () => {
         <Input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Enter amount (৳100 - ৳20,000)" className="bg-surface-2 border-border" />
 
         {tab === 'recharge' && showAdminNumber && (
-          <div className="bg-surface-2 rounded-xl p-4 animate-slide-up">
-            <p className="text-xs text-muted-foreground mb-2">Send ৳{amount} to this {method} number:</p>
-            <div className="flex items-center gap-2 bg-surface-3 rounded-lg p-3">
-              <span className="font-display font-bold text-gold flex-1">{paymentSettings[method]?.number}</span>
-              <button onClick={() => { navigator.clipboard.writeText(paymentSettings[method]?.number); toast.success('Copied!'); }}>
-                <Copy className="h-4 w-4 text-muted-foreground" />
-              </button>
-            </div>
-            <Input value={trxId} onChange={e => setTrxId(e.target.value)} placeholder="Enter Transaction ID (TrxID)" className="bg-surface-3 border-border mt-3" />
+          <div className="bg-surface-2 rounded-xl p-4 animate-slide-up space-y-3">
+            {/* Payment instructions */}
+            {paymentSettings.instructions && (
+              <p className="text-xs text-gold bg-gold/10 rounded-lg p-2">{paymentSettings.instructions}</p>
+            )}
+
+            {/* Number selector if multiple */}
+            {activeNumbers.length > 1 && (
+              <div className="space-y-1">
+                <p className="text-xs text-muted-foreground">Select number:</p>
+                {activeNumbers.map(num => (
+                  <button
+                    key={num.id}
+                    onClick={() => setSelectedPayNum(num)}
+                    className={`w-full flex items-center justify-between p-2 rounded-lg text-left text-sm ${
+                      selectedPayNum?.id === num.id ? 'bg-gold/20 border border-gold' : 'bg-surface-3'
+                    }`}
+                  >
+                    <span className="text-foreground">{num.number}</span>
+                    <span className={`text-xs px-1.5 py-0.5 rounded ${num.label === 'Agent' ? 'bg-neon-violet/20 text-neon-violet' : 'bg-neon-green/20 text-neon-green'}`}>
+                      {num.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Show selected number */}
+            {selectedPayNum && (
+              <div>
+                <p className="text-xs text-muted-foreground mb-1">
+                  Send ৳{amount} to this {method} number ({selectedPayNum.label}):
+                </p>
+                <div className="flex items-center gap-2 bg-surface-3 rounded-lg p-3">
+                  <span className="font-display font-bold text-gold flex-1">{selectedPayNum.number}</span>
+                  <span className={`text-xs px-1.5 py-0.5 rounded ${selectedPayNum.label === 'Agent' ? 'bg-neon-violet/20 text-neon-violet' : 'bg-neon-green/20 text-neon-green'}`}>
+                    {selectedPayNum.label}
+                  </span>
+                  <button onClick={() => { navigator.clipboard.writeText(selectedPayNum.number); toast.success('Copied!'); }}>
+                    <Copy className="h-4 w-4 text-muted-foreground" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Single number fallback */}
+            {activeNumbers.length === 1 && !selectedPayNum && (
+              <div>
+                <p className="text-xs text-muted-foreground mb-1">
+                  Send ৳{amount} to this {method} number ({activeNumbers[0].label}):
+                </p>
+                <div className="flex items-center gap-2 bg-surface-3 rounded-lg p-3">
+                  <span className="font-display font-bold text-gold flex-1">{activeNumbers[0].number}</span>
+                  <span className={`text-xs px-1.5 py-0.5 rounded ${activeNumbers[0].label === 'Agent' ? 'bg-neon-violet/20 text-neon-violet' : 'bg-neon-green/20 text-neon-green'}`}>
+                    {activeNumbers[0].label}
+                  </span>
+                  <button onClick={() => { navigator.clipboard.writeText(activeNumbers[0].number); toast.success('Copied!'); }}>
+                    <Copy className="h-4 w-4 text-muted-foreground" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <Input value={trxId} onChange={e => setTrxId(e.target.value)} placeholder="Enter Transaction ID (TrxID)" className="bg-surface-3 border-border" />
           </div>
         )}
 
