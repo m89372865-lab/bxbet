@@ -12,18 +12,23 @@ const RegisterPage = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
   const { register } = useAuth();
   const navigate = useNavigate();
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password !== confirmPassword) { toast.error('Passwords do not match'); return; }
+    if (password.length < 6) { toast.error('Password must be at least 6 characters'); return; }
     if (!inviteCode) { toast.error('Invite code is required'); return; }
-    if (register(phone, password, inviteCode)) {
+    setLoading(true);
+    const success = await register(phone, password, inviteCode);
+    setLoading(false);
+    if (success) {
       toast.success('Account created successfully!');
       navigate('/');
     } else {
-      toast.error('Phone number already registered');
+      toast.error('Registration failed. Phone may already be registered.');
     }
   };
 
@@ -40,7 +45,7 @@ const RegisterPage = () => {
           </div>
           <div className="relative">
             <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <Input type={showPassword ? 'text' : 'password'} placeholder="Login Password" value={password} onChange={e => setPassword(e.target.value)} className="pl-10 pr-10 bg-surface-2 border-border" required />
+            <Input type={showPassword ? 'text' : 'password'} placeholder="Login Password (min 6 chars)" value={password} onChange={e => setPassword(e.target.value)} className="pl-10 pr-10 bg-surface-2 border-border" required />
             <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-3 text-muted-foreground">
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -53,8 +58,8 @@ const RegisterPage = () => {
             <Gift className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
             <Input placeholder="Invite Code (Required)" value={inviteCode} onChange={e => setInviteCode(e.target.value)} className="pl-10 bg-surface-2 border-border" required />
           </div>
-          <Button type="submit" variant="gold" className="w-full h-12 text-base">
-            Register
+          <Button type="submit" variant="gold" className="w-full h-12 text-base" disabled={loading}>
+            {loading ? 'Creating account...' : 'Register'}
           </Button>
         </form>
 
