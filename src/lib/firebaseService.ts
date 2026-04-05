@@ -106,7 +106,7 @@ export const placeBet = async (bet: any) => {
   });
 };
 
-export const getBetsByPeriod = async (period: string) => {
+export const getBetsByPeriod = async (period: string): Promise<any[]> => {
   const q = query(
     collection(db, 'bets'),
     where('period', '==', period),
