@@ -1,13 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, History } from 'lucide-react';
+import { onGameResults } from '@/lib/firebaseService';
 
 interface GameResult {
   period: string;
   number: number;
   color: string;
   size: string;
-  timestamp: number;
 }
 
 const colorDotClass = (color: string) => {
@@ -21,8 +21,10 @@ const GameHistoryPage = () => {
   const [history, setHistory] = useState<GameResult[]>([]);
 
   useEffect(() => {
-    const saved = JSON.parse(localStorage.getItem('bxbet_game_history') || '[]');
-    setHistory(saved.slice(0, 100));
+    const unsub = onGameResults(100, (results) => {
+      setHistory(results);
+    });
+    return () => unsub();
   }, []);
 
   return (

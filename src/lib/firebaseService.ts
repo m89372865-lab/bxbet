@@ -1,0 +1,232 @@
+import { db } from './firebase';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  updateDoc,
+  addDoc,
+  query,
+  where,
+  orderBy,
+  limit,
+  onSnapshot,
+  deleteDoc,
+  Timestamp,
+  writeBatch,
+  increment,
+} from 'firebase/firestore';
+
+// ==================== USERS ====================
+export const createUserProfile = async (uid: string, data: {
+  phone: string;
+  balance: number;
+  inviteCode: string;
+  referredBy: string;
+  isBlocked: boolean;
+}) => {
+  await setDoc(doc(db, 'users', uid), {
+    ...data,
+    createdAt: Timestamp.now(),
+  });
+};
+
+export const getUserProfile = async (uid: string): Promise<any | null> => {
+  const snap = await getDoc(doc(db, 'users', uid));
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+};
+
+export const updateUserProfile = async (uid: string, data: Record<string, any>) => {
+  await updateDoc(doc(db, 'users', uid), data);
+};
+
+export const updateUserBalance = async (uid: string, amount: number) => {
+  await updateDoc(doc(db, 'users', uid), { balance: increment(amount) });
+};
+
+export const getAllUsers = async () => {
+  const snap = await getDocs(collection(db, 'users'));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+};
+
+export const onUserProfile = (uid: string, callback: (data: any) => void) => {
+  return onSnapshot(doc(db, 'users', uid), (snap) => {
+    if (snap.exists()) callback({ id: snap.id, ...snap.data() });
+  });
+};
+
+// ==================== TRANSACTIONS ====================
+export const createTransaction = async (txn: any) => {
+  return await addDoc(collection(db, 'transactions'), {
+    ...txn,
+    createdAt: Timestamp.now(),
+  });
+};
+
+export const updateTransaction = async (id: string, data: Record<string, any>) => {
+  await updateDoc(doc(db, 'transactions', id), data);
+};
+
+export const onPendingTransactions = (callback: (txns: any[]) => void) => {
+  const q = query(
+    collection(db, 'transactions'),
+    where('status', '==', 'pending'),
+    orderBy('createdAt', 'desc')
+  );
+  return onSnapshot(q, (snap) => {
+    callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  });
+};
+
+// ==================== GAME RESULTS ====================
+export const addGameResult = async (result: any) => {
+  await addDoc(collection(db, 'gameResults'), {
+    ...result,
+    createdAt: Timestamp.now(),
+  });
+};
+
+export const onGameResults = (maxResults: number, callback: (results: any[]) => void) => {
+  const q = query(
+    collection(db, 'gameResults'),
+    orderBy('createdAt', 'desc'),
+    limit(maxResults)
+  );
+  return onSnapshot(q, (snap) => {
+    callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  });
+};
+
+// ==================== BETS ====================
+export const placeBet = async (bet: any) => {
+  return await addDoc(collection(db, 'bets'), {
+    ...bet,
+    createdAt: Timestamp.now(),
+  });
+};
+
+export const getBetsByPeriod = async (period: string): Promise<any[]> => {
+  const q = query(
+    collection(db, 'bets'),
+    where('period', '==', period),
+    where('result', '==', null)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+};
+
+export const updateBet = async (id: string, data: Record<string, any>) => {
+  await updateDoc(doc(db, 'bets', id), data);
+};
+
+export const onUserBets = (uid: string, callback: (bets: any[]) => void) => {
+  const q = query(
+    collection(db, 'bets'),
+    where('userId', '==', uid),
+    orderBy('createdAt', 'desc'),
+    limit(20)
+  );
+  return onSnapshot(q, (snap) => {
+    callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  });
+};
+
+// ==================== ADMIN SETTINGS ====================
+export const getAdminSettings = async () => {
+  const snap = await getDoc(doc(db, 'settings', 'admin'));
+  return snap.exists() ? snap.data() : {};
+};
+
+export const updateAdminSettings = async (data: Record<string, any>) => {
+  await setDoc(doc(db, 'settings', 'admin'), data, { merge: true });
+};
+
+export const onAdminSettings = (callback: (data: any) => void) => {
+  return onSnapshot(doc(db, 'settings', 'admin'), (snap) => {
+    callback(snap.exists() ? snap.data() : {});
+  });
+};
+
+// ==================== PAYMENT SETTINGS ====================
+export const getPaymentSettings = async () => {
+  const snap = await getDoc(doc(db, 'settings', 'payment'));
+  if (snap.exists()) return snap.data();
+  return {
+    bkash: { numbers: [], enabled: true },
+    nagad: { numbers: [], enabled: true },
+    rocket: { numbers: [], enabled: true },
+    instructions: "Please use 'Send Money' for Personal numbers and 'Cash Out' for Agent numbers.",
+  };
+};
+
+export const updatePaymentSettings = async (data: any) => {
+  await setDoc(doc(db, 'settings', 'payment'), data, { merge: true });
+};
+
+export const onPaymentSettings = (callback: (data: any) => void) => {
+  return onSnapshot(doc(db, 'settings', 'payment'), (snap) => {
+    callback(snap.exists() ? snap.data() : {
+      bkash: { numbers: [], enabled: true },
+      nagad: { numbers: [], enabled: true },
+      rocket: { numbers: [], enabled: true },
+      instructions: "Please use 'Send Money' for Personal numbers and 'Cash Out' for Agent numbers.",
+    });
+  });
+};
+
+// ==================== ANNOUNCEMENT & SUPPORT ====================
+export const getAnnouncement = async () => {
+  const snap = await getDoc(doc(db, 'settings', 'announcement'));
+  return snap.exists() ? snap.data() : { message: '', enabled: false };
+};
+
+export const updateAnnouncement = async (data: { message: string; enabled: boolean }) => {
+  await setDoc(doc(db, 'settings', 'announcement'), data);
+};
+
+export const onAnnouncement = (callback: (data: any) => void) => {
+  return onSnapshot(doc(db, 'settings', 'announcement'), (snap) => {
+    callback(snap.exists() ? snap.data() : { message: '', enabled: false });
+  });
+};
+
+export const getSupportLink = async () => {
+  const snap = await getDoc(doc(db, 'settings', 'support'));
+  return snap.exists() ? snap.data()?.link || '' : '';
+};
+
+export const updateSupportLink = async (link: string) => {
+  await setDoc(doc(db, 'settings', 'support'), { link });
+};
+
+export const onSupportLink = (callback: (link: string) => void) => {
+  return onSnapshot(doc(db, 'settings', 'support'), (snap) => {
+    callback(snap.exists() ? snap.data()?.link || '' : '');
+  });
+};
+
+// ==================== REGISTRATION LOGS (Anti-Fraud) ====================
+export const addRegistrationLog = async (phone: string) => {
+  const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
+  await addDoc(collection(db, 'registrationLogs'), {
+    phone,
+    ip: fakeIp,
+    timestamp: Timestamp.now(),
+  });
+};
+
+export const getRegistrationLogs = async () => {
+  const snap = await getDocs(collection(db, 'registrationLogs'));
+  return snap.docs.map(d => d.data());
+};
+
+// ==================== GAME STATE ====================
+export const getGameState = async () => {
+  const snap = await getDoc(doc(db, 'settings', 'gameState'));
+  return snap.exists() ? snap.data() : { periodCounter: 0 };
+};
+
+export const updateGameState = async (data: Record<string, any>) => {
+  await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
+};

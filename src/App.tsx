@@ -20,7 +20,8 @@ import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  if (loading) return <div className="min-h-screen flex items-center justify-center bg-background"><div className="font-display text-2xl gradient-gold-text animate-pulse">BX BET</div></div>;
   if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
 };
@@ -35,7 +36,9 @@ const AppLayout = ({ children }: { children: React.ReactNode }) => (
 );
 
 const AppRoutes = () => {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+
+  if (loading) return <div className="min-h-screen flex items-center justify-center bg-background"><div className="font-display text-2xl gradient-gold-text animate-pulse">BX BET</div></div>;
 
   return (
     <Routes>

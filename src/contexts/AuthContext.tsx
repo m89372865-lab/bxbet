@@ -1,4 +1,21 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { auth } from '@/lib/firebase';
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  GoogleAuthProvider,
+  signInWithPopup,
+  User as FirebaseUser,
+} from 'firebase/auth';
+import {
+  createUserProfile,
+  getUserProfile,
+  updateUserBalance as fbUpdateBalance,
+  onUserProfile,
+  addRegistrationLog,
+} from '@/lib/firebaseService';
 
 interface User {
   id: string;
@@ -11,10 +28,13 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
+  firebaseUser: FirebaseUser | null;
   isAdmin: boolean;
-  login: (phone: string, password: string) => boolean;
-  register: (phone: string, password: string, inviteCode: string) => boolean;
-  logout: () => void;
+  loading: boolean;
+  login: (phone: string, password: string) => Promise<boolean>;
+  register: (phone: string, password: string, inviteCode: string) => Promise<boolean>;
+  loginWithGoogle: () => Promise<boolean>;
+  logout: () => Promise<void>;
   updateBalance: (amount: number) => void;
   unlockAdmin: (code: string) => boolean;
 }
@@ -29,63 +49,120 @@ export const useAuth = () => {
 
 const generateInviteCode = () => 'BX' + Math.random().toString(36).substring(2, 8).toUpperCase();
 
+// Convert phone to a fake email for Firebase Auth (phone-as-email pattern)
+const phoneToEmail = (phone: string) => `${phone.replace(/[^0-9]/g, '')}@bxbet.app`;
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [user, setUser] = useState<User | null>(() => {
-    const saved = localStorage.getItem('bxbet_user');
-    return saved ? JSON.parse(saved) : null;
-  });
+  const [user, setUser] = useState<User | null>(null);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [loading, setLoading] = useState(true);
 
+  // Listen for auth state changes
   useEffect(() => {
-    if (user) localStorage.setItem('bxbet_user', JSON.stringify(user));
-    else localStorage.removeItem('bxbet_user');
-  }, [user]);
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
+        setFirebaseUser(fbUser);
+        // Fetch profile from Firestore
+        const profile = await getUserProfile(fbUser.uid);
+        if (profile) {
+          setUser({
+            id: profile.id,
+            phone: profile.phone || '',
+            balance: profile.balance || 0,
+            inviteCode: profile.inviteCode || '',
+            referredBy: profile.referredBy,
+            isBlocked: profile.isBlocked || false,
+          });
+        }
+      } else {
+        setFirebaseUser(null);
+        setUser(null);
+        setIsAdmin(false);
+      }
+      setLoading(false);
+    });
 
-  const login = (phone: string, password: string) => {
-    const users = JSON.parse(localStorage.getItem('bxbet_users') || '[]');
-    const found = users.find((u: any) => u.phone === phone && u.password === password);
-    if (found) {
-      if (found.isBlocked) return false;
-      setUser({ id: found.id, phone: found.phone, balance: found.balance, inviteCode: found.inviteCode, referredBy: found.referredBy, isBlocked: false });
+    return () => unsubAuth();
+  }, []);
+
+  // Real-time balance listener
+  useEffect(() => {
+    if (!firebaseUser) return;
+    const unsub = onUserProfile(firebaseUser.uid, (profile) => {
+      if (profile) {
+        setUser(prev => prev ? {
+          ...prev,
+          balance: profile.balance || 0,
+          isBlocked: profile.isBlocked || false,
+        } : null);
+      }
+    });
+    return () => unsub();
+  }, [firebaseUser]);
+
+  const login = async (phone: string, password: string): Promise<boolean> => {
+    try {
+      const email = phoneToEmail(phone);
+      const cred = await signInWithEmailAndPassword(auth, email, password);
+      const profile = await getUserProfile(cred.user.uid);
+      if (profile?.isBlocked) {
+        await signOut(auth);
+        return false;
+      }
       return true;
+    } catch {
+      return false;
     }
-    return false;
   };
 
-  const register = (phone: string, password: string, inviteCode: string) => {
-    const users = JSON.parse(localStorage.getItem('bxbet_users') || '[]');
-    if (users.find((u: any) => u.phone === phone)) return false;
-    const newUser = {
-      id: crypto.randomUUID(),
-      phone,
-      password,
-      balance: 0,
-      inviteCode: generateInviteCode(),
-      referredBy: inviteCode,
-      isBlocked: false,
-    };
-    users.push(newUser);
-    localStorage.setItem('bxbet_users', JSON.stringify(users));
-
-    // Log registration for anti-fraud (simulate IP via fingerprint)
-    const logs = JSON.parse(localStorage.getItem('bxbet_registration_logs') || '[]');
-    const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
-    logs.push({ phone, ip: fakeIp, timestamp: Date.now() });
-    localStorage.setItem('bxbet_registration_logs', JSON.stringify(logs));
-
-    setUser({ id: newUser.id, phone, balance: 0, inviteCode: newUser.inviteCode, referredBy: inviteCode, isBlocked: false });
-    return true;
+  const register = async (phone: string, password: string, inviteCode: string): Promise<boolean> => {
+    try {
+      const email = phoneToEmail(phone);
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await createUserProfile(cred.user.uid, {
+        phone,
+        balance: 0,
+        inviteCode: generateInviteCode(),
+        referredBy: inviteCode,
+        isBlocked: false,
+      });
+      await addRegistrationLog(phone);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
-  const logout = () => { setUser(null); setIsAdmin(false); };
+  const loginWithGoogle = async (): Promise<boolean> => {
+    try {
+      const provider = new GoogleAuthProvider();
+      const cred = await signInWithPopup(auth, provider);
+      const existing = await getUserProfile(cred.user.uid);
+      if (!existing) {
+        await createUserProfile(cred.user.uid, {
+          phone: cred.user.email || '',
+          balance: 0,
+          inviteCode: generateInviteCode(),
+          referredBy: '',
+          isBlocked: false,
+        });
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const logout = async () => {
+    await signOut(auth);
+    setUser(null);
+    setIsAdmin(false);
+  };
 
   const updateBalance = (amount: number) => {
-    if (!user) return;
-    const updated = { ...user, balance: user.balance + amount };
-    setUser(updated);
-    const users = JSON.parse(localStorage.getItem('bxbet_users') || '[]');
-    const idx = users.findIndex((u: any) => u.id === user.id);
-    if (idx >= 0) { users[idx].balance = updated.balance; localStorage.setItem('bxbet_users', JSON.stringify(users)); }
+    if (!firebaseUser) return;
+    fbUpdateBalance(firebaseUser.uid, amount);
   };
 
   const unlockAdmin = (code: string) => {
@@ -94,7 +171,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAdmin, login, register, logout, updateBalance, unlockAdmin }}>
+    <AuthContext.Provider value={{ user, firebaseUser, isAdmin, loading, login, register, loginWithGoogle, logout, updateBalance, unlockAdmin }}>
       {children}
     </AuthContext.Provider>
   );
