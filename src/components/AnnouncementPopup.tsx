@@ -1,23 +1,23 @@
 import { useState, useEffect } from 'react';
 import { X, Megaphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { onAnnouncement } from '@/lib/firebaseService';
 
 const AnnouncementPopup = () => {
   const [show, setShow] = useState(false);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    const announcement = localStorage.getItem('bxbet_announcement');
-    if (announcement) {
-      const data = JSON.parse(announcement);
+    const dismissed = sessionStorage.getItem('bxbet_announcement_dismissed');
+    if (dismissed) return;
+
+    const unsub = onAnnouncement((data) => {
       if (data.enabled && data.message) {
-        const dismissed = sessionStorage.getItem('bxbet_announcement_dismissed');
-        if (!dismissed) {
-          setMessage(data.message);
-          setShow(true);
-        }
+        setMessage(data.message);
+        setShow(true);
       }
-    }
+    });
+    return () => unsub();
   }, []);
 
   const handleClose = () => {

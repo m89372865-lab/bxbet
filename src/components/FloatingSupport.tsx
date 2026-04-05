@@ -1,7 +1,16 @@
+import { useState, useEffect } from 'react';
 import { MessageCircle } from 'lucide-react';
+import { onSupportLink } from '@/lib/firebaseService';
 
 const FloatingSupport = () => {
-  const supportLink = localStorage.getItem('bxbet_support_link') || 'https://t.me/BXBETSupport';
+  const [supportLink, setSupportLink] = useState('https://t.me/BXBETSupport');
+
+  useEffect(() => {
+    const unsub = onSupportLink((link) => {
+      if (link) setSupportLink(link);
+    });
+    return () => unsub();
+  }, []);
 
   return (
     <a
