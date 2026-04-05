@@ -32,7 +32,7 @@ export const createUserProfile = async (uid: string, data: {
   });
 };
 
-export const getUserProfile = async (uid: string) => {
+export const getUserProfile = async (uid: string): Promise<any | null> => {
   const snap = await getDoc(doc(db, 'users', uid));
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 };
