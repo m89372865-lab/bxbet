@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Timer, History, ListOrdered, ChevronRight, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
+import { useSoundEffects } from '@/hooks/useSoundEffects';
 import {
   addGameResult,
   onGameResults,
@@ -70,6 +71,7 @@ const GamePage = () => {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const periodRef = useRef('');
 
+  const { playTick, playResult } = useSoundEffects();
   const duration = mode === '30s' ? 30 : 60;
 
   const generatePeriod = useCallback((counter: number) => {
@@ -208,9 +210,11 @@ const GamePage = () => {
     const interval = setInterval(() => {
       setTimeLeft(prev => {
         if (prev <= 1) {
+          playResult();
           processResult();
           return duration;
         }
+        if (prev <= 5) playTick();
         if (prev === 6) setIsBettingOpen(false);
         return prev - 1;
       });

@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy } from 'lucide-react';
+import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import { createTransaction, onPaymentSettings } from '@/lib/firebaseService';
 
@@ -30,6 +31,7 @@ interface PaymentSettingsV2 {
 }
 
 const WalletPage = () => {
+  const navigate = useNavigate();
   const { user, firebaseUser } = useAuth();
   const [tab, setTab] = useState<Tab>('recharge');
   const [amount, setAmount] = useState('');
@@ -108,6 +110,9 @@ const WalletPage = () => {
         <Wallet className="h-8 w-8 mx-auto mb-2 text-primary-foreground" />
         <p className="text-xs text-primary-foreground/70">Available Balance</p>
         <p className="font-display text-3xl font-bold text-primary-foreground">৳{user?.balance?.toFixed(2) || '0.00'}</p>
+        <button onClick={() => navigate('/transactions')} className="mt-2 flex items-center gap-1 mx-auto text-xs text-primary-foreground/80 hover:text-primary-foreground">
+          <Clock className="h-3 w-3" /> Transaction History
+        </button>
       </div>
 
       <div className="flex gap-2 mb-4">
