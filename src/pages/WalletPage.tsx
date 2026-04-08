@@ -31,6 +31,7 @@ interface PaymentSettingsV2 {
 }
 
 const WalletPage = () => {
+  const navigate = useNavigate();
   const { user, firebaseUser } = useAuth();
   const [tab, setTab] = useState<Tab>('recharge');
   const [amount, setAmount] = useState('');
