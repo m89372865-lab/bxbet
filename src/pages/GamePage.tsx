@@ -71,6 +71,7 @@ const GamePage = () => {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const periodRef = useRef('');
 
+  const { playTick, playResult } = useSoundEffects();
   const duration = mode === '30s' ? 30 : 60;
 
   const generatePeriod = useCallback((counter: number) => {
