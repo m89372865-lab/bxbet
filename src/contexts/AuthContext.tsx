@@ -61,26 +61,32 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // Listen for auth state changes
   useEffect(() => {
     const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser) {
-        setFirebaseUser(fbUser);
-        // Fetch profile from Firestore
-        const profile = await getUserProfile(fbUser.uid);
-        if (profile) {
-          setUser({
-            id: profile.id,
-            phone: profile.phone || '',
-            balance: profile.balance || 0,
-            inviteCode: profile.inviteCode || '',
-            referredBy: profile.referredBy,
-            isBlocked: profile.isBlocked || false,
-          });
+      try {
+        if (fbUser) {
+          setFirebaseUser(fbUser);
+          const profile = await getUserProfile(fbUser.uid);
+          if (profile) {
+            setUser({
+              id: profile.id,
+              phone: profile.phone || '',
+              balance: profile.balance || 0,
+              inviteCode: profile.inviteCode || '',
+              referredBy: profile.referredBy,
+              isBlocked: profile.isBlocked || false,
+            });
+          }
+        } else {
+          setFirebaseUser(null);
+          setUser(null);
+          setIsAdmin(false);
         }
-      } else {
+      } catch (err) {
+        console.error('Auth state error:', err);
         setFirebaseUser(null);
         setUser(null);
-        setIsAdmin(false);
+      } finally {
+        setLoading(false);
       }
-      setLoading(false);
     });
 
     return () => unsubAuth();
