@@ -15,6 +15,7 @@ import AccountPage from "./pages/AccountPage";
 import AdminPage from "./pages/AdminPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
+import TransactionHistoryPage from "./pages/TransactionHistoryPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
