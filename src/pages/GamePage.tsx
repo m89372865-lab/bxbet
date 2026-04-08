@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Timer, History, ListOrdered, ChevronRight, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
+import { useSoundEffects } from '@/hooks/useSoundEffects';
 import {
   addGameResult,
   onGameResults,
