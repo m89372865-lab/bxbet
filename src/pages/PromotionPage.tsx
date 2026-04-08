@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 const PromotionPage = () => {
   const { user } = useAuth();
-  const referralLink = `https://bxbet.app/register?ref=${user?.inviteCode || ''}`;
+  const referralLink = `https://bxbet.lovable.app/register?ref=${user?.inviteCode || ''}`;
 
   const copyLink = () => {
     navigator.clipboard.writeText(referralLink);
