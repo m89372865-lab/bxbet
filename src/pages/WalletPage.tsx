@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy } from 'lucide-react';
+import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy, Clock } from 'lucide-react';
 import { toast } from 'sonner';
 import { createTransaction, onPaymentSettings } from '@/lib/firebaseService';
 
