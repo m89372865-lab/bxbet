@@ -49,6 +49,7 @@ const AppRoutes = () => {
       <Route path="/game" element={<ProtectedRoute><AppLayout><GamePage /></AppLayout></ProtectedRoute>} />
       <Route path="/game-history" element={<ProtectedRoute><AppLayout><GameHistoryPage /></AppLayout></ProtectedRoute>} />
       <Route path="/wallet" element={<ProtectedRoute><AppLayout><WalletPage /></AppLayout></ProtectedRoute>} />
+      <Route path="/transactions" element={<ProtectedRoute><AppLayout><TransactionHistoryPage /></AppLayout></ProtectedRoute>} />
       <Route path="/promotion" element={<ProtectedRoute><AppLayout><PromotionPage /></AppLayout></ProtectedRoute>} />
       <Route path="/account" element={<ProtectedRoute><AppLayout><AccountPage /></AppLayout></ProtectedRoute>} />
       <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />

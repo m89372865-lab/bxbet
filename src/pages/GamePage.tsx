@@ -210,9 +210,11 @@ const GamePage = () => {
     const interval = setInterval(() => {
       setTimeLeft(prev => {
         if (prev <= 1) {
+          playResult();
           processResult();
           return duration;
         }
+        if (prev <= 5) playTick();
         if (prev === 6) setIsBettingOpen(false);
         return prev - 1;
       });
