@@ -149,6 +149,17 @@
   }
 }
 
+/* Hide Lovable attribution badge */
+[id*="lovable-badge"],
+a[href*="lovable.dev"][style],
+div[style*="position: fixed"][style*="z-index"]:has(a[href*="lovable"]),
+#lovable-badge {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 @keyframes pulse-gold {
   0%, 100% { box-shadow: 0 0 10px hsl(var(--gold) / 0.3); }
   50% { box-shadow: 0 0 25px hsl(var(--gold) / 0.6); }

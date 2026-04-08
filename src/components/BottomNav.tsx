@@ -14,8 +14,8 @@ const BottomNav = () => {
   const navigate = useNavigate();
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-surface-1 border-t border-border">
-      <div className="flex items-center justify-around h-16 max-w-lg mx-auto">
+    <nav className="fixed bottom-0 left-0 right-0 z-[9999] bg-surface-1 border-t border-border safe-bottom">
+      <div className="flex items-center justify-around h-16 max-w-lg mx-auto pb-[env(safe-area-inset-bottom)]">
         {tabs.map(tab => {
           const active = location.pathname === tab.path;
           return (
