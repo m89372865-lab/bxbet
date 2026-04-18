@@ -45,20 +45,38 @@ const HomePage = () => {
         <Plane className="absolute right-4 top-4 h-20 w-20 text-gold/10" fill="currentColor" />
       </div>
 
+      {/* Daily Spin Banner */}
+      <button
+        onClick={() => navigate('/spin')}
+        className="w-full rounded-xl p-4 mb-6 relative overflow-hidden border border-neon-violet/40 text-left"
+        style={{ background: 'linear-gradient(135deg, hsl(270 60% 25%), hsl(222 47% 10%))' }}
+      >
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="font-display text-base font-bold text-neon-violet flex items-center gap-2">
+              <Gift className="h-4 w-4" /> Daily Spin
+            </h2>
+            <p className="text-foreground/80 text-xs mt-1">Free reward every 24 hours</p>
+          </div>
+          <Gift className="h-12 w-12 text-neon-violet/30" />
+        </div>
+      </button>
+
       {/* Quick Actions */}
-      <div className="grid grid-cols-3 gap-3 mb-6">
+      <div className="grid grid-cols-4 gap-3 mb-6">
         {[
           { icon: Gamepad2, label: 'Win Go', path: '/game', color: 'text-neon-green' },
           { icon: Plane, label: 'Aviator', path: '/aviator', color: 'text-gold' },
+          { icon: Gift, label: 'Spin', path: '/spin', color: 'text-neon-violet' },
           { icon: Users, label: 'Invite', path: '/promotion', color: 'text-neon-violet' },
         ].map(item => (
           <button
             key={item.path}
             onClick={() => navigate(item.path)}
-            className="bg-surface-2 rounded-xl p-4 flex flex-col items-center gap-2 hover:bg-surface-3 transition-colors"
+            className="bg-surface-2 rounded-xl p-3 flex flex-col items-center gap-2 hover:bg-surface-3 transition-colors"
           >
-            <item.icon className={`h-6 w-6 ${item.color}`} />
-            <span className="text-xs text-foreground font-medium">{item.label}</span>
+            <item.icon className={`h-5 w-5 ${item.color}`} />
+            <span className="text-[11px] text-foreground font-medium">{item.label}</span>
           </button>
         ))}
       </div>
