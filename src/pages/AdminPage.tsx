@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import {
   getAdminSettings,
   updateAdminSettings,
-  getAllUsers,
+  onAllUsers,
   updateUserProfile,
   updateUserBalance,
   onPendingTransactions,
