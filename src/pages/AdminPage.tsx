@@ -381,7 +381,7 @@ const AdminPage = () => {
                 <div key={num.id} className="flex items-center gap-2 mb-2 p-2 bg-surface-3 rounded-lg">
                   <div className="flex-1 min-w-0">
                     <p className="text-sm text-foreground truncate">{num.number}</p>
-                    <p className="text-xs text-muted-foreground">{num.label} • Limit: ৳{num.limit.toLocaleString()}</p>
+                    <p className="text-xs text-muted-foreground">{num.label} • Limit: ৳{(num.limit ?? 0).toLocaleString()}</p>
                   </div>
                   <button onClick={() => toggleNumberActive(method, num.id)} className={`px-2 py-1 rounded text-xs font-semibold ${num.active ? 'bg-neon-green/20 text-neon-green' : 'bg-neon-red/20 text-neon-red'}`}>
                     {num.active ? 'Active' : 'Off'}
