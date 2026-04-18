@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import {
   getAdminSettings,
   updateAdminSettings,
-  getAllUsers,
+  onAllUsers,
   updateUserProfile,
   updateUserBalance,
   onPendingTransactions,
@@ -77,12 +77,11 @@ const AdminPage = () => {
     if (!isAdmin) { navigate('/'); return; }
 
     const loadData = async () => {
-      const [adminSettings, payData, announcement, link, allUsers, logs] = await Promise.all([
+      const [adminSettings, payData, announcement, link, logs] = await Promise.all([
         getAdminSettings(),
         getPaymentSettings(),
         getAnnouncement(),
         getSupportLink(),
-        getAllUsers(),
         getRegistrationLogs(),
       ]);
 
@@ -92,13 +91,16 @@ const AdminPage = () => {
       setAnnouncementText(announcement.message || '');
       setAnnouncementEnabled(announcement.enabled || false);
       setSupportLinkVal(link);
-      setUsers(allUsers);
       setRegistrationLogs(logs);
     };
     loadData();
 
-    const unsub = onPendingTransactions((txns) => setPendingTxns(txns));
-    return () => unsub();
+    const unsubTxns = onPendingTransactions((txns) => setPendingTxns(txns));
+    const unsubUsers = onAllUsers((allUsers) => setUsers(allUsers));
+    return () => {
+      unsubTxns();
+      unsubUsers();
+    };
   }, [isAdmin, navigate]);
 
   const savePaySettings = async () => {

@@ -50,6 +50,21 @@ export const getAllUsers = async () => {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 };
 
+export const onAllUsers = (callback: (users: any[]) => void) => {
+  const q = query(collection(db, 'users'), orderBy('createdAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    (err) => {
+      console.error('onAllUsers error, falling back to unordered:', err);
+      // Fallback for docs missing createdAt
+      onSnapshot(collection(db, 'users'), (snap2) =>
+        callback(snap2.docs.map(d => ({ id: d.id, ...d.data() })))
+      );
+    }
+  );
+};
+
 export const onUserProfile = (uid: string, callback: (data: any) => void) => {
   return onSnapshot(doc(db, 'users', uid), (snap) => {
     if (snap.exists()) callback({ id: snap.id, ...snap.data() });
