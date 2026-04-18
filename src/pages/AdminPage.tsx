@@ -3,7 +3,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Shield, Users, Wallet, Gamepad2, Settings, ArrowLeft, Power, Check, X, Search, Megaphone, AlertTriangle, Link, Plus, Trash2, Plane } from 'lucide-react';
+import { Shield, Users, Wallet, Gamepad2, Settings, ArrowLeft, Power, Check, X, Search, Megaphone, AlertTriangle, Link, Plus, Trash2, Plane, Gift } from 'lucide-react';
+import { SpinConfig, SpinReward, DEFAULT_SPIN_CONFIG, getSpinConfig, updateSpinConfig } from '@/lib/spinService';
 import { toast } from 'sonner';
 import {
   getAdminSettings,
@@ -22,7 +23,7 @@ import {
   getRegistrationLogs,
 } from '@/lib/firebaseService';
 
-type AdminTab = 'predictions' | 'aviator' | 'finance' | 'users' | 'payments' | 'settings' | 'announce' | 'fraud';
+type AdminTab = 'predictions' | 'aviator' | 'spin' | 'finance' | 'users' | 'payments' | 'settings' | 'announce' | 'fraud';
 
 interface PaymentNumber {
   id: string;
@@ -74,17 +75,19 @@ const AdminPage = () => {
   const [users, setUsers] = useState<any[]>([]);
   const [pendingTxns, setPendingTxns] = useState<any[]>([]);
   const [registrationLogs, setRegistrationLogs] = useState<any[]>([]);
+  const [spinCfg, setSpinCfg] = useState<SpinConfig>(DEFAULT_SPIN_CONFIG);
 
   useEffect(() => {
     if (!isAdmin) { navigate('/'); return; }
 
     const loadData = async () => {
-      const [adminSettings, payData, announcement, link, logs] = await Promise.all([
+      const [adminSettings, payData, announcement, link, logs, spin] = await Promise.all([
         getAdminSettings(),
         getPaymentSettings(),
         getAnnouncement(),
         getSupportLink(),
         getRegistrationLogs(),
+        getSpinConfig(),
       ]);
 
       setAutoProfit(adminSettings.autoProfit === true);
@@ -95,6 +98,7 @@ const AdminPage = () => {
       setAnnouncementEnabled(announcement.enabled || false);
       setSupportLinkVal(link);
       setRegistrationLogs(logs);
+      setSpinCfg(spin);
     };
     loadData();
 
@@ -210,6 +214,7 @@ const AdminPage = () => {
   const tabs: { id: AdminTab; icon: any; label: string }[] = [
     { id: 'predictions', icon: Gamepad2, label: 'Win Go' },
     { id: 'aviator', icon: Plane, label: 'Aviator' },
+    { id: 'spin', icon: Gift, label: 'Spin' },
     { id: 'finance', icon: Wallet, label: 'Finance' },
     { id: 'users', icon: Users, label: 'Users' },
     { id: 'payments', icon: Settings, label: 'Payment' },
@@ -217,6 +222,23 @@ const AdminPage = () => {
     { id: 'fraud', icon: AlertTriangle, label: 'Fraud' },
     { id: 'settings', icon: Power, label: 'Site' },
   ];
+
+  const saveSpinCfg = async () => {
+    await updateSpinConfig(spinCfg);
+    toast.success('Spin settings saved');
+  };
+  const updateSpinReward = (id: string, patch: Partial<SpinReward>) => {
+    setSpinCfg(prev => ({ ...prev, rewards: prev.rewards.map(r => r.id === id ? { ...r, ...patch } : r) }));
+  };
+  const addSpinReward = () => {
+    setSpinCfg(prev => ({
+      ...prev,
+      rewards: [...prev.rewards, { id: crypto.randomUUID(), label: '৳10', amount: 10, weight: 10, color: 'gold' }],
+    }));
+  };
+  const removeSpinReward = (id: string) => {
+    setSpinCfg(prev => ({ ...prev, rewards: prev.rewards.filter(r => r.id !== id) }));
+  };
 
   const setAviatorManualCrashHandler = async () => {
     const v = parseFloat(aviatorManualCrash);
