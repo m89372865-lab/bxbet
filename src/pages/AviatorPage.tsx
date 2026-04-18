@@ -55,21 +55,24 @@ const AviatorPage = () => {
     return () => clearInterval(id);
   }, []);
 
-  // Phase transitions: any client can advance, throttled
+  // Phase transitions: any client can advance, but heavily throttled
+  // to avoid Firestore failed-precondition flood from many clients racing.
+  // Only attempt when a transition is actually due, with 1.5s cooldown +
+  // small random jitter so clients don't all fire at once.
   useEffect(() => {
     if (!round) return;
     const t = Date.now();
-    if (t - advanceLockRef.current < 400) return;
+    if (t - advanceLockRef.current < 1500) return;
 
-    const needsAdvance =
+    const dueForPhaseChange =
       (round.phase === 'waiting' && t >= round.startAt) ||
       (round.phase === 'crashed' && t >= round.nextRoundAt) ||
-      (round.phase === 'flying'); // flying phase needs polling for crash
+      (round.phase === 'flying' && t >= round.startAt + 200); // give crash a chance
 
-    if (needsAdvance) {
-      advanceLockRef.current = t;
-      tryAdvanceRound().catch(() => {});
-    }
+    if (!dueForPhaseChange) return;
+
+    advanceLockRef.current = t + Math.floor(Math.random() * 400); // jitter
+    tryAdvanceRound().catch(() => {}); // ignore precondition conflicts (another client won)
   }, [round, now]);
 
   // Derive state
