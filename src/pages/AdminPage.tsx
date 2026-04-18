@@ -3,7 +3,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Shield, Users, Wallet, Gamepad2, Settings, ArrowLeft, Power, Check, X, Search, Megaphone, AlertTriangle, Link, Plus, Trash2, Plane } from 'lucide-react';
+import { Shield, Users, Wallet, Gamepad2, Settings, ArrowLeft, Power, Check, X, Search, Megaphone, AlertTriangle, Link, Plus, Trash2, Plane, Gift } from 'lucide-react';
+import { SpinConfig, SpinReward, DEFAULT_SPIN_CONFIG, getSpinConfig, updateSpinConfig } from '@/lib/spinService';
 import { toast } from 'sonner';
 import {
   getAdminSettings,
@@ -22,7 +23,7 @@ import {
   getRegistrationLogs,
 } from '@/lib/firebaseService';
 
-type AdminTab = 'predictions' | 'aviator' | 'finance' | 'users' | 'payments' | 'settings' | 'announce' | 'fraud';
+type AdminTab = 'predictions' | 'aviator' | 'spin' | 'finance' | 'users' | 'payments' | 'settings' | 'announce' | 'fraud';
 
 interface PaymentNumber {
   id: string;
@@ -74,17 +75,19 @@ const AdminPage = () => {
   const [users, setUsers] = useState<any[]>([]);
   const [pendingTxns, setPendingTxns] = useState<any[]>([]);
   const [registrationLogs, setRegistrationLogs] = useState<any[]>([]);
+  const [spinCfg, setSpinCfg] = useState<SpinConfig>(DEFAULT_SPIN_CONFIG);
 
   useEffect(() => {
     if (!isAdmin) { navigate('/'); return; }
 
     const loadData = async () => {
-      const [adminSettings, payData, announcement, link, logs] = await Promise.all([
+      const [adminSettings, payData, announcement, link, logs, spin] = await Promise.all([
         getAdminSettings(),
         getPaymentSettings(),
         getAnnouncement(),
         getSupportLink(),
         getRegistrationLogs(),
+        getSpinConfig(),
       ]);
 
       setAutoProfit(adminSettings.autoProfit === true);
@@ -95,6 +98,7 @@ const AdminPage = () => {
       setAnnouncementEnabled(announcement.enabled || false);
       setSupportLinkVal(link);
       setRegistrationLogs(logs);
+      setSpinCfg(spin);
     };
     loadData();
 
@@ -210,6 +214,7 @@ const AdminPage = () => {
   const tabs: { id: AdminTab; icon: any; label: string }[] = [
     { id: 'predictions', icon: Gamepad2, label: 'Win Go' },
     { id: 'aviator', icon: Plane, label: 'Aviator' },
+    { id: 'spin', icon: Gift, label: 'Spin' },
     { id: 'finance', icon: Wallet, label: 'Finance' },
     { id: 'users', icon: Users, label: 'Users' },
     { id: 'payments', icon: Settings, label: 'Payment' },
@@ -217,6 +222,23 @@ const AdminPage = () => {
     { id: 'fraud', icon: AlertTriangle, label: 'Fraud' },
     { id: 'settings', icon: Power, label: 'Site' },
   ];
+
+  const saveSpinCfg = async () => {
+    await updateSpinConfig(spinCfg);
+    toast.success('Spin settings saved');
+  };
+  const updateSpinReward = (id: string, patch: Partial<SpinReward>) => {
+    setSpinCfg(prev => ({ ...prev, rewards: prev.rewards.map(r => r.id === id ? { ...r, ...patch } : r) }));
+  };
+  const addSpinReward = () => {
+    setSpinCfg(prev => ({
+      ...prev,
+      rewards: [...prev.rewards, { id: crypto.randomUUID(), label: '৳10', amount: 10, weight: 10, color: 'gold' }],
+    }));
+  };
+  const removeSpinReward = (id: string) => {
+    setSpinCfg(prev => ({ ...prev, rewards: prev.rewards.filter(r => r.id !== id) }));
+  };
 
   const setAviatorManualCrashHandler = async () => {
     const v = parseFloat(aviatorManualCrash);
@@ -339,6 +361,59 @@ const AdminPage = () => {
               ))
             }
           </div>
+        </div>
+      )}
+
+      {tab === 'spin' && (
+        <div className="space-y-4">
+          <div className="bg-surface-2 rounded-xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-semibold text-foreground flex items-center gap-2">
+                <Gift className="h-4 w-4 text-neon-violet" /> Daily Spin
+              </h2>
+              <button
+                onClick={() => setSpinCfg(p => ({ ...p, enabled: !p.enabled }))}
+                className={`w-12 h-6 rounded-full transition-colors ${spinCfg.enabled ? 'bg-neon-green' : 'bg-surface-3'}`}>
+                <div className={`w-5 h-5 rounded-full bg-foreground transition-transform ${spinCfg.enabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
+              </button>
+            </div>
+            <label className="text-xs text-muted-foreground">Cooldown (hours)</label>
+            <Input
+              type="number"
+              value={spinCfg.cooldownHours}
+              onChange={e => setSpinCfg(p => ({ ...p, cooldownHours: Math.max(1, parseInt(e.target.value) || 24) }))}
+              className="bg-surface-3 border-border mt-1" />
+          </div>
+
+          <div className="bg-surface-2 rounded-xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-foreground">Reward Tiers</h3>
+              <button onClick={addSpinReward} className="p-1 bg-gold/20 rounded text-gold"><Plus className="h-4 w-4" /></button>
+            </div>
+            <p className="text-[11px] text-muted-foreground mb-3">Higher weight = higher chance. Set amount=0 for "Try Again".</p>
+            {spinCfg.rewards.map(r => (
+              <div key={r.id} className="grid grid-cols-12 gap-2 mb-2 items-center">
+                <Input value={r.label} onChange={e => updateSpinReward(r.id, { label: e.target.value })}
+                  placeholder="Label" className="col-span-3 bg-surface-3 border-border text-xs h-9" />
+                <Input type="number" value={r.amount} onChange={e => updateSpinReward(r.id, { amount: parseInt(e.target.value) || 0 })}
+                  placeholder="৳" className="col-span-3 bg-surface-3 border-border text-xs h-9" />
+                <Input type="number" value={r.weight} onChange={e => updateSpinReward(r.id, { weight: parseInt(e.target.value) || 0 })}
+                  placeholder="weight" className="col-span-2 bg-surface-3 border-border text-xs h-9" />
+                <select value={r.color} onChange={e => updateSpinReward(r.id, { color: e.target.value })}
+                  className="col-span-3 bg-surface-3 border border-border rounded-lg text-xs text-foreground h-9 px-1">
+                  <option value="gold">Gold</option>
+                  <option value="neon-green">Green</option>
+                  <option value="neon-violet">Violet</option>
+                  <option value="neon-red">Red</option>
+                </select>
+                <button onClick={() => removeSpinReward(r.id)} className="col-span-1 text-neon-red flex justify-center">
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <Button variant="gold" className="w-full" onClick={saveSpinCfg}>Save Spin Settings</Button>
         </div>
       )}
 
