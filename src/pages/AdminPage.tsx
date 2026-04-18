@@ -3,7 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Shield, Users, Wallet, Gamepad2, Settings, ArrowLeft, Power, Check, X, Search, Megaphone, AlertTriangle, Link, Plus, Trash2 } from 'lucide-react';
+import { Shield, Users, Wallet, Gamepad2, Settings, ArrowLeft, Power, Check, X, Search, Megaphone, AlertTriangle, Link, Plus, Trash2, Plane } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   getAdminSettings,
@@ -22,7 +22,7 @@ import {
   getRegistrationLogs,
 } from '@/lib/firebaseService';
 
-type AdminTab = 'predictions' | 'finance' | 'users' | 'payments' | 'settings' | 'announce' | 'fraud';
+type AdminTab = 'predictions' | 'aviator' | 'finance' | 'users' | 'payments' | 'settings' | 'announce' | 'fraud';
 
 interface PaymentNumber {
   id: string;
@@ -59,6 +59,8 @@ const AdminPage = () => {
   const [autoProfit, setAutoProfit] = useState(false);
   const [searchPhone, setSearchPhone] = useState('');
   const [maintenance, setMaintenance] = useState(false);
+  const [aviatorManualCrash, setAviatorManualCrash] = useState('');
+  const [aviatorAutoProfit, setAviatorAutoProfit] = useState(false);
 
   const [paySettings, setPaySettings] = useState<PaymentSettingsV2>(defaultPaymentSettings);
   const [newNum, setNewNum] = useState<Record<string, string>>({ bkash: '', nagad: '', rocket: '' });
@@ -87,6 +89,7 @@ const AdminPage = () => {
 
       setAutoProfit(adminSettings.autoProfit === true);
       setMaintenance(adminSettings.maintenance === true);
+      setAviatorAutoProfit(adminSettings.aviatorAutoProfit === true);
       setPaySettings(payData as PaymentSettingsV2);
       setAnnouncementText(announcement.message || '');
       setAnnouncementEnabled(announcement.enabled || false);
@@ -205,7 +208,8 @@ const AdminPage = () => {
   const suspiciousIPs = Object.entries(ipMap).filter(([, phones]) => phones.length > 1);
 
   const tabs: { id: AdminTab; icon: any; label: string }[] = [
-    { id: 'predictions', icon: Gamepad2, label: 'Predict' },
+    { id: 'predictions', icon: Gamepad2, label: 'Win Go' },
+    { id: 'aviator', icon: Plane, label: 'Aviator' },
     { id: 'finance', icon: Wallet, label: 'Finance' },
     { id: 'users', icon: Users, label: 'Users' },
     { id: 'payments', icon: Settings, label: 'Payment' },
@@ -213,6 +217,21 @@ const AdminPage = () => {
     { id: 'fraud', icon: AlertTriangle, label: 'Fraud' },
     { id: 'settings', icon: Power, label: 'Site' },
   ];
+
+  const setAviatorManualCrashHandler = async () => {
+    const v = parseFloat(aviatorManualCrash);
+    if (isNaN(v) || v < 1 || v > 1000) { toast.error('Enter 1.00 - 1000.00'); return; }
+    await updateAdminSettings({ aviatorManualCrash: v });
+    toast.success(`Next Aviator crash set to ${v.toFixed(2)}x`);
+    setAviatorManualCrash('');
+  };
+
+  const toggleAviatorAutoProfit = async () => {
+    const newVal = !aviatorAutoProfit;
+    setAviatorAutoProfit(newVal);
+    await updateAdminSettings({ aviatorAutoProfit: newVal });
+    toast.success(newVal ? 'Aviator auto-profit ON' : 'Aviator auto-profit OFF');
+  };
 
   return (
     <div className="min-h-screen px-4 pt-4 pb-6 max-w-lg mx-auto">
