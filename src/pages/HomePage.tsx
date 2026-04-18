@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { Gamepad2, Wallet, Users, TrendingUp, Trophy, Star, Plane } from 'lucide-react';
+import { Gamepad2, Wallet, Users, TrendingUp, Trophy, Star, Plane, Gift } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const HomePage = () => {
