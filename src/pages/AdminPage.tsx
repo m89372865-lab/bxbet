@@ -364,7 +364,60 @@ const AdminPage = () => {
         </div>
       )}
 
-      {tab === 'users' && (
+      {tab === 'spin' && (
+        <div className="space-y-4">
+          <div className="bg-surface-2 rounded-xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-semibold text-foreground flex items-center gap-2">
+                <Gift className="h-4 w-4 text-neon-violet" /> Daily Spin
+              </h2>
+              <button
+                onClick={() => setSpinCfg(p => ({ ...p, enabled: !p.enabled }))}
+                className={`w-12 h-6 rounded-full transition-colors ${spinCfg.enabled ? 'bg-neon-green' : 'bg-surface-3'}`}>
+                <div className={`w-5 h-5 rounded-full bg-foreground transition-transform ${spinCfg.enabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
+              </button>
+            </div>
+            <label className="text-xs text-muted-foreground">Cooldown (hours)</label>
+            <Input
+              type="number"
+              value={spinCfg.cooldownHours}
+              onChange={e => setSpinCfg(p => ({ ...p, cooldownHours: Math.max(1, parseInt(e.target.value) || 24) }))}
+              className="bg-surface-3 border-border mt-1" />
+          </div>
+
+          <div className="bg-surface-2 rounded-xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-semibold text-foreground">Reward Tiers</h3>
+              <button onClick={addSpinReward} className="p-1 bg-gold/20 rounded text-gold"><Plus className="h-4 w-4" /></button>
+            </div>
+            <p className="text-[11px] text-muted-foreground mb-3">Higher weight = higher chance. Set amount=0 for "Try Again".</p>
+            {spinCfg.rewards.map(r => (
+              <div key={r.id} className="grid grid-cols-12 gap-2 mb-2 items-center">
+                <Input value={r.label} onChange={e => updateSpinReward(r.id, { label: e.target.value })}
+                  placeholder="Label" className="col-span-3 bg-surface-3 border-border text-xs h-9" />
+                <Input type="number" value={r.amount} onChange={e => updateSpinReward(r.id, { amount: parseInt(e.target.value) || 0 })}
+                  placeholder="৳" className="col-span-3 bg-surface-3 border-border text-xs h-9" />
+                <Input type="number" value={r.weight} onChange={e => updateSpinReward(r.id, { weight: parseInt(e.target.value) || 0 })}
+                  placeholder="weight" className="col-span-2 bg-surface-3 border-border text-xs h-9" />
+                <select value={r.color} onChange={e => updateSpinReward(r.id, { color: e.target.value })}
+                  className="col-span-3 bg-surface-3 border border-border rounded-lg text-xs text-foreground h-9 px-1">
+                  <option value="gold">Gold</option>
+                  <option value="neon-green">Green</option>
+                  <option value="neon-violet">Violet</option>
+                  <option value="neon-red">Red</option>
+                </select>
+                <button onClick={() => removeSpinReward(r.id)} className="col-span-1 text-neon-red flex justify-center">
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <Button variant="gold" className="w-full" onClick={saveSpinCfg}>Save Spin Settings</Button>
+        </div>
+      )}
+
+
         <div className="space-y-4">
           <div className="relative">
             <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
