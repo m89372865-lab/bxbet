@@ -275,6 +275,34 @@ const AdminPage = () => {
         </div>
       )}
 
+      {tab === 'aviator' && (
+        <div className="space-y-4">
+          <div className="bg-surface-2 rounded-xl p-4">
+            <h2 className="font-semibold text-foreground mb-3 flex items-center gap-2">
+              <Plane className="h-4 w-4 text-gold" /> Manual Crash Override
+            </h2>
+            <p className="text-xs text-muted-foreground mb-2">Set the next round's crash multiplier (1.00 - 1000.00). Cleared after one use.</p>
+            <div className="flex gap-2">
+              <Input value={aviatorManualCrash} onChange={e => setAviatorManualCrash(e.target.value)} placeholder="e.g. 1.50" className="bg-surface-3 border-border" />
+              <Button variant="gold" onClick={setAviatorManualCrashHandler}>Set</Button>
+            </div>
+          </div>
+          <div className="bg-surface-2 rounded-xl p-4">
+            <h2 className="font-semibold text-foreground mb-3">Auto-Profit Mode</h2>
+            <p className="text-xs text-muted-foreground mb-2">When ON: rounds with active bets crash early (1.00x – 1.30x).</p>
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-foreground">Crash early on active bets</p>
+              <button onClick={toggleAviatorAutoProfit} className={`w-12 h-6 rounded-full transition-colors ${aviatorAutoProfit ? 'bg-neon-green' : 'bg-surface-3'}`}>
+                <div className={`w-5 h-5 rounded-full bg-foreground transition-transform ${aviatorAutoProfit ? 'translate-x-6' : 'translate-x-0.5'}`} />
+              </button>
+            </div>
+          </div>
+          <div className="bg-surface-2 rounded-xl p-4">
+            <p className="text-xs text-muted-foreground">Priority: Manual → Auto-Profit → Provably-Fair Random</p>
+          </div>
+        </div>
+      )}
+
       {tab === 'finance' && (
         <div className="space-y-4">
           <div className="bg-surface-2 rounded-xl p-4">
