@@ -14,16 +14,185 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      aviator_bets: {
+        Row: {
+          amount: number
+          auto_cashout: number | null
+          cashed_out: boolean
+          cashout_multiplier: number | null
+          created_at: string
+          firebase_uid: string
+          id: string
+          idempotency_key: string
+          payout: number
+          result: string | null
+          round_id: string
+          round_no: number
+        }
+        Insert: {
+          amount: number
+          auto_cashout?: number | null
+          cashed_out?: boolean
+          cashout_multiplier?: number | null
+          created_at?: string
+          firebase_uid: string
+          id?: string
+          idempotency_key: string
+          payout?: number
+          result?: string | null
+          round_id: string
+          round_no: number
+        }
+        Update: {
+          amount?: number
+          auto_cashout?: number | null
+          cashed_out?: boolean
+          cashout_multiplier?: number | null
+          created_at?: string
+          firebase_uid?: string
+          id?: string
+          idempotency_key?: string
+          payout?: number
+          result?: string | null
+          round_id?: string
+          round_no?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aviator_bets_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "aviator_rounds"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "aviator_bets_round_id_fkey"
+            columns: ["round_id"]
+            isOneToOne: false
+            referencedRelation: "aviator_rounds_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      aviator_rounds: {
+        Row: {
+          crash_at: string | null
+          crash_point: number | null
+          created_at: string
+          hidden_crash: number
+          id: string
+          next_round_at: string
+          phase: string
+          public_salt: string
+          round_no: number
+          server_seed: string | null
+          server_seed_hash: string
+          start_at: string
+        }
+        Insert: {
+          crash_at?: string | null
+          crash_point?: number | null
+          created_at?: string
+          hidden_crash: number
+          id?: string
+          next_round_at: string
+          phase: string
+          public_salt: string
+          round_no: number
+          server_seed?: string | null
+          server_seed_hash: string
+          start_at: string
+        }
+        Update: {
+          crash_at?: string | null
+          crash_point?: number | null
+          created_at?: string
+          hidden_crash?: number
+          id?: string
+          next_round_at?: string
+          phase?: string
+          public_salt?: string
+          round_no?: number
+          server_seed?: string | null
+          server_seed_hash?: string
+          start_at?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          firebase_uid: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        Insert: {
+          created_at?: string
+          firebase_uid: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+        }
+        Update: {
+          created_at?: string
+          firebase_uid?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+        }
+        Relationships: []
+      }
     }
     Views: {
-      [_ in never]: never
+      aviator_rounds_public: {
+        Row: {
+          crash_at: string | null
+          crash_point: number | null
+          created_at: string | null
+          id: string | null
+          next_round_at: string | null
+          phase: string | null
+          public_salt: string | null
+          round_no: number | null
+          server_seed: string | null
+          server_seed_hash: string | null
+          start_at: string | null
+        }
+        Insert: {
+          crash_at?: string | null
+          crash_point?: never
+          created_at?: string | null
+          id?: string | null
+          next_round_at?: string | null
+          phase?: string | null
+          public_salt?: string | null
+          round_no?: number | null
+          server_seed?: never
+          server_seed_hash?: string | null
+          start_at?: string | null
+        }
+        Update: {
+          crash_at?: string | null
+          crash_point?: never
+          created_at?: string | null
+          id?: string | null
+          next_round_at?: string | null
+          phase?: string | null
+          public_salt?: string | null
+          round_no?: number | null
+          server_seed?: never
+          server_seed_hash?: string | null
+          start_at?: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
-      [_ in never]: never
+      has_firebase_role: {
+        Args: { _role: Database["public"]["Enums"]["app_role"]; _uid: string }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +319,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "user"],
+    },
   },
 } as const
