@@ -119,6 +119,27 @@ export type Database = {
         }
         Relationships: []
       }
+      aviator_secrets: {
+        Row: {
+          created_at: string
+          public_salt: string
+          round_no: number
+          server_seed: string
+        }
+        Insert: {
+          created_at?: string
+          public_salt: string
+          round_no: number
+          server_seed: string
+        }
+        Update: {
+          created_at?: string
+          public_salt?: string
+          round_no?: number
+          server_seed?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -186,10 +207,21 @@ export type Database = {
       }
     }
     Functions: {
+      aviator_admin_peek: {
+        Args: { _firebase_uid: string }
+        Returns: {
+          hidden_crash: number
+          round_no: number
+          seconds_until_fly: number
+          start_at: string
+        }[]
+      }
       has_firebase_role: {
         Args: { _role: Database["public"]["Enums"]["app_role"]; _uid: string }
         Returns: boolean
       }
+      release_advisory_lock: { Args: { key: number }; Returns: boolean }
+      try_advisory_lock: { Args: { key: number }; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "user"
