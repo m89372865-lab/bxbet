@@ -8,6 +8,7 @@ import { SpinConfig, SpinReward, DEFAULT_SPIN_CONFIG, getSpinConfig, updateSpinC
 import { toast } from 'sonner';
 import {
   getAdminSettings,
+  onAdminSettings,
   updateAdminSettings,
   onAllUsers,
   updateUserProfile,
@@ -81,8 +82,7 @@ const AdminPage = () => {
     if (!isAdmin) { navigate('/'); return; }
 
     const loadData = async () => {
-      const [adminSettings, payData, announcement, link, logs, spin] = await Promise.all([
-        getAdminSettings(),
+      const [payData, announcement, link, logs, spin] = await Promise.all([
         getPaymentSettings(),
         getAnnouncement(),
         getSupportLink(),
@@ -90,9 +90,6 @@ const AdminPage = () => {
         getSpinConfig(),
       ]);
 
-      setAutoProfit(adminSettings.autoProfit === true);
-      setMaintenance(adminSettings.maintenance === true);
-      setAviatorAutoProfit(adminSettings.aviatorAutoProfit === true);
       setPaySettings(payData as PaymentSettingsV2);
       setAnnouncementText(announcement.message || '');
       setAnnouncementEnabled(announcement.enabled || false);
@@ -102,9 +99,16 @@ const AdminPage = () => {
     };
     loadData();
 
+    // Real-time admin settings: instantly reflects changes from any device
+    const unsubAdmin = onAdminSettings((s) => {
+      setAutoProfit(s.autoProfit === true);
+      setMaintenance(s.maintenance === true);
+      setAviatorAutoProfit(s.aviatorAutoProfit === true);
+    });
     const unsubTxns = onPendingTransactions((txns) => setPendingTxns(txns));
     const unsubUsers = onAllUsers((allUsers) => setUsers(allUsers));
     return () => {
+      unsubAdmin();
       unsubTxns();
       unsubUsers();
     };
