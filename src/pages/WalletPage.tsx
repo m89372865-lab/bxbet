@@ -49,10 +49,28 @@ const WalletPage = () => {
 
   useEffect(() => {
     const unsub = onPaymentSettings((data) => {
-      setPaymentSettings(data);
+      setPaymentSettings({
+        bkash: data?.bkash ?? { numbers: [], enabled: true },
+        nagad: data?.nagad ?? { numbers: [], enabled: true },
+        rocket: data?.rocket ?? { numbers: [], enabled: true },
+        instructions: data?.instructions ?? '',
+      });
     });
     return () => unsub();
   }, []);
+
+  // Auto-switch off a disabled method so user is never stuck on a dimmed tab
+  useEffect(() => {
+    if (!paymentSettings[method]?.enabled) {
+      const fallback = (['bkash', 'nagad', 'rocket'] as PaymentMethod[])
+        .find(m => paymentSettings[m]?.enabled);
+      if (fallback && fallback !== method) {
+        setMethod(fallback);
+        setShowAdminNumber(false);
+        setSelectedPayNum(null);
+      }
+    }
+  }, [paymentSettings, method]);
 
   const activeNumbers = paymentSettings[method]?.numbers?.filter((n: PaymentNumber) => n.active) || [];
 
