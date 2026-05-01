@@ -15,7 +15,7 @@ import {
   updateUserBalance,
   onPendingTransactions,
   updateTransaction,
-  getPaymentSettings,
+  onPaymentSettings,
   updatePaymentSettings,
   getAnnouncement,
   updateAnnouncement,
@@ -82,15 +82,13 @@ const AdminPage = () => {
     if (!isAdmin) { navigate('/'); return; }
 
     const loadData = async () => {
-      const [payData, announcement, link, logs, spin] = await Promise.all([
-        getPaymentSettings(),
+      const [announcement, link, logs, spin] = await Promise.all([
         getAnnouncement(),
         getSupportLink(),
         getRegistrationLogs(),
         getSpinConfig(),
       ]);
 
-      setPaySettings(payData as PaymentSettingsV2);
       setAnnouncementText(announcement.message || '');
       setAnnouncementEnabled(announcement.enabled || false);
       setSupportLinkVal(link);
@@ -105,10 +103,20 @@ const AdminPage = () => {
       setMaintenance(s.maintenance === true);
       setAviatorAutoProfit(s.aviatorAutoProfit === true);
     });
+    // Live-sync payment settings so admin always sees latest from Firestore
+    const unsubPay = onPaymentSettings((data) => {
+      setPaySettings({
+        bkash: data?.bkash ?? defaultPaymentSettings.bkash,
+        nagad: data?.nagad ?? defaultPaymentSettings.nagad,
+        rocket: data?.rocket ?? defaultPaymentSettings.rocket,
+        instructions: data?.instructions ?? defaultPaymentSettings.instructions,
+      });
+    });
     const unsubTxns = onPendingTransactions((txns) => setPendingTxns(txns));
     const unsubUsers = onAllUsers((allUsers) => setUsers(allUsers));
     return () => {
       unsubAdmin();
+      unsubPay();
       unsubTxns();
       unsubUsers();
     };
