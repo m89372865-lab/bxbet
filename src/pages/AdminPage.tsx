@@ -122,49 +122,67 @@ const AdminPage = () => {
     };
   }, [isAdmin, navigate]);
 
-  const savePaySettings = async () => {
-    await updatePaymentSettings(paySettings);
-    toast.success('Payment settings saved!');
+  const persistPaySettings = async (next: PaymentSettingsV2, successMsg?: string) => {
+    try {
+      console.log('[AdminPage] Persisting payment settings to settings/payment', next);
+      await updatePaymentSettings(next);
+      if (successMsg) toast.success(successMsg);
+    } catch (err) {
+      console.error('[AdminPage] Failed to save payment settings:', err);
+      toast.error('Failed to save. Please try again.');
+    }
   };
 
-  const addNumber = (method: 'bkash' | 'nagad' | 'rocket') => {
+  const savePaySettings = async () => {
+    await persistPaySettings(paySettings, 'Payment settings saved!');
+  };
+
+  const addNumber = async (method: 'bkash' | 'nagad' | 'rocket') => {
     if (!newNum[method].trim()) { toast.error('Enter a number'); return; }
     const entry: PaymentNumber = {
       id: crypto.randomUUID(),
-      number: newNum[method],
+      number: newNum[method].trim(),
       label: newLabel[method],
       active: true,
       limit: parseInt(newLimit[method]) || 25000,
     };
-    setPaySettings(prev => ({
-      ...prev,
-      [method]: { ...prev[method], numbers: [...prev[method].numbers, entry] },
-    }));
+    const next: PaymentSettingsV2 = {
+      ...paySettings,
+      [method]: { ...paySettings[method], numbers: [...paySettings[method].numbers, entry] },
+    };
+    setPaySettings(next);
     setNewNum(prev => ({ ...prev, [method]: '' }));
+    await persistPaySettings(next, `${method} number added`);
   };
 
-  const removeNumber = (method: 'bkash' | 'nagad' | 'rocket', id: string) => {
-    setPaySettings(prev => ({
-      ...prev,
-      [method]: { ...prev[method], numbers: prev[method].numbers.filter(n => n.id !== id) },
-    }));
+  const removeNumber = async (method: 'bkash' | 'nagad' | 'rocket', id: string) => {
+    const next: PaymentSettingsV2 = {
+      ...paySettings,
+      [method]: { ...paySettings[method], numbers: paySettings[method].numbers.filter(n => n.id !== id) },
+    };
+    setPaySettings(next);
+    await persistPaySettings(next, 'Number removed');
   };
 
-  const toggleNumberActive = (method: 'bkash' | 'nagad' | 'rocket', id: string) => {
-    setPaySettings(prev => ({
-      ...prev,
+  const toggleNumberActive = async (method: 'bkash' | 'nagad' | 'rocket', id: string) => {
+    const next: PaymentSettingsV2 = {
+      ...paySettings,
       [method]: {
-        ...prev[method],
-        numbers: prev[method].numbers.map(n => n.id === id ? { ...n, active: !n.active } : n),
+        ...paySettings[method],
+        numbers: paySettings[method].numbers.map(n => n.id === id ? { ...n, active: !n.active } : n),
       },
-    }));
+    };
+    setPaySettings(next);
+    await persistPaySettings(next);
   };
 
-  const toggleMethodEnabled = (method: 'bkash' | 'nagad' | 'rocket') => {
-    setPaySettings(prev => ({
-      ...prev,
-      [method]: { ...prev[method], enabled: !prev[method].enabled },
-    }));
+  const toggleMethodEnabled = async (method: 'bkash' | 'nagad' | 'rocket') => {
+    const next: PaymentSettingsV2 = {
+      ...paySettings,
+      [method]: { ...paySettings[method], enabled: !paySettings[method].enabled },
+    };
+    setPaySettings(next);
+    await persistPaySettings(next, `${method} ${next[method].enabled ? 'enabled' : 'disabled'}`);
   };
 
   const setManualResult = async () => {

@@ -87,18 +87,26 @@ const WalletPage = () => {
     }
 
     if (!trxId.trim()) { toast.error('Enter Transaction ID'); return; }
+    if (!firebaseUser?.uid) { toast.error('Please log in again'); return; }
 
-    await createTransaction({
-      type: 'recharge',
-      amount: amt,
-      method,
-      status: 'pending',
-      trxId,
-      userId: firebaseUser?.uid,
-      userPhone: user?.phone,
-    });
-    toast.success('Deposit request submitted! Awaiting approval.');
-    setAmount(''); setTrxId(''); setShowAdminNumber(false); setSelectedPayNum(null);
+    try {
+      const ref = await createTransaction({
+        type: 'recharge',
+        amount: amt,
+        method,
+        status: 'pending',
+        trxId: trxId.trim(),
+        userId: firebaseUser.uid,
+        userPhone: user?.phone,
+        payToNumber: selectedPayNum?.number || activeNumbers[0]?.number || null,
+      });
+      console.log('[Wallet] Deposit request created:', ref?.id);
+      toast.success('Deposit request submitted! Awaiting approval.');
+      setAmount(''); setTrxId(''); setShowAdminNumber(false); setSelectedPayNum(null);
+    } catch (err) {
+      console.error('[Wallet] Failed to submit deposit:', err);
+      toast.error('Failed to submit. Please try again.');
+    }
   };
 
   const handleWithdraw = async () => {
