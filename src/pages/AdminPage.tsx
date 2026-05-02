@@ -95,10 +95,16 @@ const AdminPage = () => {
     });
     // Live-sync payment settings so admin always sees latest from Firestore
     const unsubPay = onPaymentSettings((data) => {
+      const normalize = (methodData: any): PaymentMethodConfig => ({
+        numbers: Array.isArray(methodData?.numbers)
+          ? methodData.numbers.map((item: any) => typeof item === 'string' ? item : item?.number).filter(Boolean)
+          : [],
+        active: methodData?.active === true || methodData?.enabled === true,
+      });
       setPaySettings({
-        bkash: data?.bkash ?? defaultPaymentSettings.bkash,
-        nagad: data?.nagad ?? defaultPaymentSettings.nagad,
-        rocket: data?.rocket ?? defaultPaymentSettings.rocket,
+        bkash: normalize(data?.bkash),
+        nagad: normalize(data?.nagad),
+        rocket: normalize(data?.rocket),
         instructions: data?.instructions ?? defaultPaymentSettings.instructions,
       });
     });
@@ -129,50 +135,31 @@ const AdminPage = () => {
 
   const addNumber = async (method: 'bkash' | 'nagad' | 'rocket') => {
     if (!newNum[method].trim()) { toast.error('Enter a number'); return; }
-    const entry: PaymentNumber = {
-      id: crypto.randomUUID(),
-      number: newNum[method].trim(),
-      label: newLabel[method],
-      active: true,
-      limit: parseInt(newLimit[method]) || 25000,
-    };
     const next: PaymentSettingsV2 = {
       ...paySettings,
-      [method]: { ...paySettings[method], numbers: [...paySettings[method].numbers, entry] },
+      [method]: { active: true, numbers: [...paySettings[method].numbers, newNum[method].trim()] },
     };
     setPaySettings(next);
     setNewNum(prev => ({ ...prev, [method]: '' }));
     await persistPaySettings(next, `${method} number added`);
   };
 
-  const removeNumber = async (method: 'bkash' | 'nagad' | 'rocket', id: string) => {
+  const removeNumber = async (method: 'bkash' | 'nagad' | 'rocket', index: number) => {
     const next: PaymentSettingsV2 = {
       ...paySettings,
-      [method]: { ...paySettings[method], numbers: paySettings[method].numbers.filter(n => n.id !== id) },
+      [method]: { ...paySettings[method], numbers: paySettings[method].numbers.filter((_, i) => i !== index) },
     };
     setPaySettings(next);
     await persistPaySettings(next, 'Number removed');
   };
 
-  const toggleNumberActive = async (method: 'bkash' | 'nagad' | 'rocket', id: string) => {
-    const next: PaymentSettingsV2 = {
-      ...paySettings,
-      [method]: {
-        ...paySettings[method],
-        numbers: paySettings[method].numbers.map(n => n.id === id ? { ...n, active: !n.active } : n),
-      },
-    };
-    setPaySettings(next);
-    await persistPaySettings(next);
-  };
-
   const toggleMethodEnabled = async (method: 'bkash' | 'nagad' | 'rocket') => {
     const next: PaymentSettingsV2 = {
       ...paySettings,
-      [method]: { ...paySettings[method], enabled: !paySettings[method].enabled },
+      [method]: { ...paySettings[method], active: !paySettings[method].active },
     };
     setPaySettings(next);
-    await persistPaySettings(next, `${method} ${next[method].enabled ? 'enabled' : 'disabled'}`);
+    await persistPaySettings(next, `${method} ${next[method].active ? 'enabled' : 'disabled'}`);
   };
 
   const setManualResult = async () => {
