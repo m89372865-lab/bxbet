@@ -10,17 +10,9 @@ import { createTransaction, onPaymentSettings } from '@/lib/firebaseService';
 type Tab = 'recharge' | 'withdraw';
 type PaymentMethod = 'bkash' | 'nagad' | 'rocket';
 
-interface PaymentNumber {
-  id: string;
-  number: string;
-  label: 'Agent' | 'Personal';
-  active: boolean;
-  limit: number;
-}
-
 interface PaymentMethodConfig {
-  numbers: PaymentNumber[];
-  enabled: boolean;
+  numbers: string[];
+  active: boolean;
 }
 
 interface PaymentSettingsV2 {
@@ -39,11 +31,11 @@ const WalletPage = () => {
   const [trxId, setTrxId] = useState('');
   const [walletNumber, setWalletNumber] = useState('');
   const [showAdminNumber, setShowAdminNumber] = useState(false);
-  const [selectedPayNum, setSelectedPayNum] = useState<PaymentNumber | null>(null);
+  const [selectedPayNum, setSelectedPayNum] = useState<string | null>(null);
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettingsV2>({
-    bkash: { numbers: [], enabled: true },
-    nagad: { numbers: [], enabled: true },
-    rocket: { numbers: [], enabled: true },
+    bkash: { numbers: [], active: false },
+    nagad: { numbers: [], active: false },
+    rocket: { numbers: [], active: false },
     instructions: '',
   });
 
@@ -51,8 +43,10 @@ const WalletPage = () => {
     const unsub = onPaymentSettings((data) => {
       console.log('[Wallet] Live payment settings received:', data);
       const normalize = (m: any) => ({
-        numbers: Array.isArray(m?.numbers) ? m.numbers : [],
-        enabled: m?.enabled !== false,
+        numbers: Array.isArray(m?.numbers)
+          ? m.numbers.map((item: any) => typeof item === 'string' ? item : item?.number).filter(Boolean)
+          : [],
+        active: m?.active === true,
       });
       setPaymentSettings({
         bkash: normalize(data?.bkash),
@@ -66,9 +60,9 @@ const WalletPage = () => {
 
   // Auto-switch off a disabled method so user is never stuck on a dimmed tab
   useEffect(() => {
-    if (!paymentSettings[method]?.enabled) {
+    if (!paymentSettings[method]?.active) {
       const fallback = (['bkash', 'nagad', 'rocket'] as PaymentMethod[])
-        .find(m => paymentSettings[m]?.enabled);
+        .find(m => paymentSettings[m]?.active);
       if (fallback && fallback !== method) {
         setMethod(fallback);
         setShowAdminNumber(false);
@@ -77,12 +71,12 @@ const WalletPage = () => {
     }
   }, [paymentSettings, method]);
 
-  const activeNumbers = (paymentSettings[method]?.numbers || []).filter((n: PaymentNumber) => n.active !== false);
+  const activeNumbers = paymentSettings[method]?.active ? (paymentSettings[method]?.numbers || []) : [];
 
   const handleRecharge = async () => {
     const amt = parseInt(amount);
     if (isNaN(amt) || amt < 100 || amt > 20000) { toast.error('Amount: ৳100 - ৳20,000'); return; }
-    if (!paymentSettings[method]?.enabled) { toast.error(`${method} is currently disabled`); return; }
+    if (!paymentSettings[method]?.active) { toast.error(`${method} is currently disabled`); return; }
 
     if (!showAdminNumber) {
       if (activeNumbers.length === 0) { toast.error('No active numbers for this method'); return; }
@@ -103,7 +97,7 @@ const WalletPage = () => {
         trxId: trxId.trim(),
         userId: firebaseUser.uid,
         userPhone: user?.phone,
-        payToNumber: selectedPayNum?.number || activeNumbers[0]?.number || null,
+        payToNumber: selectedPayNum || activeNumbers[0] || null,
       });
       console.log('[Wallet] Deposit request created:', ref?.id);
       toast.success('Deposit request submitted! Awaiting approval.');
