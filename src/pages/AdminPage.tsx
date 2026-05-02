@@ -26,17 +26,9 @@ import {
 
 type AdminTab = 'predictions' | 'aviator' | 'spin' | 'finance' | 'users' | 'payments' | 'settings' | 'announce' | 'fraud';
 
-interface PaymentNumber {
-  id: string;
-  number: string;
-  label: 'Agent' | 'Personal';
-  active: boolean;
-  limit: number;
-}
-
 interface PaymentMethodConfig {
-  numbers: PaymentNumber[];
-  enabled: boolean;
+  numbers: string[];
+  active: boolean;
 }
 
 interface PaymentSettingsV2 {
@@ -47,9 +39,9 @@ interface PaymentSettingsV2 {
 }
 
 const defaultPaymentSettings: PaymentSettingsV2 = {
-  bkash: { numbers: [], enabled: true },
-  nagad: { numbers: [], enabled: true },
-  rocket: { numbers: [], enabled: true },
+  bkash: { numbers: [], active: true },
+  nagad: { numbers: [], active: true },
+  rocket: { numbers: [], active: true },
   instructions: "Please use 'Send Money' for Personal numbers and 'Cash Out' for Agent numbers.",
 };
 
@@ -66,8 +58,6 @@ const AdminPage = () => {
 
   const [paySettings, setPaySettings] = useState<PaymentSettingsV2>(defaultPaymentSettings);
   const [newNum, setNewNum] = useState<Record<string, string>>({ bkash: '', nagad: '', rocket: '' });
-  const [newLabel, setNewLabel] = useState<Record<string, 'Agent' | 'Personal'>>({ bkash: 'Personal', nagad: 'Personal', rocket: 'Personal' });
-  const [newLimit, setNewLimit] = useState<Record<string, string>>({ bkash: '25000', nagad: '25000', rocket: '25000' });
 
   const [announcementText, setAnnouncementText] = useState('');
   const [announcementEnabled, setAnnouncementEnabled] = useState(false);
@@ -105,10 +95,16 @@ const AdminPage = () => {
     });
     // Live-sync payment settings so admin always sees latest from Firestore
     const unsubPay = onPaymentSettings((data) => {
+      const normalize = (methodData: any): PaymentMethodConfig => ({
+        numbers: Array.isArray(methodData?.numbers)
+          ? methodData.numbers.map((item: any) => typeof item === 'string' ? item : item?.number).filter(Boolean)
+          : [],
+        active: methodData?.active === true || methodData?.enabled === true,
+      });
       setPaySettings({
-        bkash: data?.bkash ?? defaultPaymentSettings.bkash,
-        nagad: data?.nagad ?? defaultPaymentSettings.nagad,
-        rocket: data?.rocket ?? defaultPaymentSettings.rocket,
+        bkash: normalize(data?.bkash),
+        nagad: normalize(data?.nagad),
+        rocket: normalize(data?.rocket),
         instructions: data?.instructions ?? defaultPaymentSettings.instructions,
       });
     });
@@ -139,50 +135,31 @@ const AdminPage = () => {
 
   const addNumber = async (method: 'bkash' | 'nagad' | 'rocket') => {
     if (!newNum[method].trim()) { toast.error('Enter a number'); return; }
-    const entry: PaymentNumber = {
-      id: crypto.randomUUID(),
-      number: newNum[method].trim(),
-      label: newLabel[method],
-      active: true,
-      limit: parseInt(newLimit[method]) || 25000,
-    };
     const next: PaymentSettingsV2 = {
       ...paySettings,
-      [method]: { ...paySettings[method], numbers: [...paySettings[method].numbers, entry] },
+      [method]: { active: true, numbers: [...paySettings[method].numbers, newNum[method].trim()] },
     };
     setPaySettings(next);
     setNewNum(prev => ({ ...prev, [method]: '' }));
     await persistPaySettings(next, `${method} number added`);
   };
 
-  const removeNumber = async (method: 'bkash' | 'nagad' | 'rocket', id: string) => {
+  const removeNumber = async (method: 'bkash' | 'nagad' | 'rocket', index: number) => {
     const next: PaymentSettingsV2 = {
       ...paySettings,
-      [method]: { ...paySettings[method], numbers: paySettings[method].numbers.filter(n => n.id !== id) },
+      [method]: { ...paySettings[method], numbers: paySettings[method].numbers.filter((_, i) => i !== index) },
     };
     setPaySettings(next);
     await persistPaySettings(next, 'Number removed');
   };
 
-  const toggleNumberActive = async (method: 'bkash' | 'nagad' | 'rocket', id: string) => {
-    const next: PaymentSettingsV2 = {
-      ...paySettings,
-      [method]: {
-        ...paySettings[method],
-        numbers: paySettings[method].numbers.map(n => n.id === id ? { ...n, active: !n.active } : n),
-      },
-    };
-    setPaySettings(next);
-    await persistPaySettings(next);
-  };
-
   const toggleMethodEnabled = async (method: 'bkash' | 'nagad' | 'rocket') => {
     const next: PaymentSettingsV2 = {
       ...paySettings,
-      [method]: { ...paySettings[method], enabled: !paySettings[method].enabled },
+      [method]: { ...paySettings[method], active: !paySettings[method].active },
     };
     setPaySettings(next);
-    await persistPaySettings(next, `${method} ${next[method].enabled ? 'enabled' : 'disabled'}`);
+    await persistPaySettings(next, `${method} ${next[method].active ? 'enabled' : 'disabled'}`);
   };
 
   const setManualResult = async () => {
@@ -477,21 +454,18 @@ const AdminPage = () => {
             <div key={method} className="bg-surface-2 rounded-xl p-4">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="font-semibold text-foreground capitalize">{method}</h3>
-                <button onClick={() => toggleMethodEnabled(method)} className={`w-12 h-6 rounded-full transition-colors ${paySettings[method].enabled ? 'bg-neon-green' : 'bg-surface-3'}`}>
-                  <div className={`w-5 h-5 rounded-full bg-foreground transition-transform ${paySettings[method].enabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                <button onClick={() => toggleMethodEnabled(method)} className={`w-12 h-6 rounded-full transition-colors ${paySettings[method].active ? 'bg-neon-green' : 'bg-surface-3'}`}>
+                  <div className={`w-5 h-5 rounded-full bg-foreground transition-transform ${paySettings[method].active ? 'translate-x-6' : 'translate-x-0.5'}`} />
                 </button>
               </div>
 
-              {paySettings[method].numbers.map(num => (
-                <div key={num.id} className="flex items-center gap-2 mb-2 p-2 bg-surface-3 rounded-lg">
+              {paySettings[method].numbers.map((num, index) => (
+                <div key={`${method}-${num}-${index}`} className="flex items-center gap-2 mb-2 p-2 bg-surface-3 rounded-lg">
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-foreground truncate">{num.number}</p>
-                    <p className="text-xs text-muted-foreground">{num.label} • Limit: ৳{(num.limit ?? 0).toLocaleString()}</p>
+                    <p className="text-sm text-foreground truncate">{num}</p>
+                    <p className="text-xs text-muted-foreground">Saved to settings/payment → {method}.numbers[]</p>
                   </div>
-                  <button onClick={() => toggleNumberActive(method, num.id)} className={`px-2 py-1 rounded text-xs font-semibold ${num.active ? 'bg-neon-green/20 text-neon-green' : 'bg-neon-red/20 text-neon-red'}`}>
-                    {num.active ? 'Active' : 'Off'}
-                  </button>
-                  <button onClick={() => removeNumber(method, num.id)} className="p-1 text-neon-red">
+                  <button onClick={() => removeNumber(method, index)} className="p-1 text-neon-red">
                     <Trash2 className="h-3 w-3" />
                   </button>
                 </div>
@@ -500,13 +474,7 @@ const AdminPage = () => {
               <div className="mt-2 space-y-2">
                 <Input value={newNum[method]} onChange={e => setNewNum(p => ({ ...p, [method]: e.target.value }))} placeholder={`Add ${method} number`} className="bg-surface-3 border-border text-sm" />
                 <div className="flex gap-2">
-                  <select value={newLabel[method]} onChange={e => setNewLabel(p => ({ ...p, [method]: e.target.value as 'Agent' | 'Personal' }))}
-                    className="flex-1 bg-surface-3 border border-border rounded-lg px-2 py-1.5 text-xs text-foreground">
-                    <option value="Personal">Personal</option>
-                    <option value="Agent">Agent</option>
-                  </select>
-                  <Input value={newLimit[method]} onChange={e => setNewLimit(p => ({ ...p, [method]: e.target.value }))} placeholder="Limit" className="flex-1 bg-surface-3 border-border text-xs" />
-                  <button onClick={() => addNumber(method)} className="p-2 bg-gold/20 rounded-lg text-gold">
+                  <button onClick={() => addNumber(method)} className="w-full p-2 bg-gold/20 rounded-lg text-gold flex justify-center">
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
