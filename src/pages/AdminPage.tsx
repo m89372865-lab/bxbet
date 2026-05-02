@@ -26,17 +26,9 @@ import {
 
 type AdminTab = 'predictions' | 'aviator' | 'spin' | 'finance' | 'users' | 'payments' | 'settings' | 'announce' | 'fraud';
 
-interface PaymentNumber {
-  id: string;
-  number: string;
-  label: 'Agent' | 'Personal';
-  active: boolean;
-  limit: number;
-}
-
 interface PaymentMethodConfig {
-  numbers: PaymentNumber[];
-  enabled: boolean;
+  numbers: string[];
+  active: boolean;
 }
 
 interface PaymentSettingsV2 {
@@ -47,9 +39,9 @@ interface PaymentSettingsV2 {
 }
 
 const defaultPaymentSettings: PaymentSettingsV2 = {
-  bkash: { numbers: [], enabled: true },
-  nagad: { numbers: [], enabled: true },
-  rocket: { numbers: [], enabled: true },
+  bkash: { numbers: [], active: true },
+  nagad: { numbers: [], active: true },
+  rocket: { numbers: [], active: true },
   instructions: "Please use 'Send Money' for Personal numbers and 'Cash Out' for Agent numbers.",
 };
 
@@ -66,8 +58,6 @@ const AdminPage = () => {
 
   const [paySettings, setPaySettings] = useState<PaymentSettingsV2>(defaultPaymentSettings);
   const [newNum, setNewNum] = useState<Record<string, string>>({ bkash: '', nagad: '', rocket: '' });
-  const [newLabel, setNewLabel] = useState<Record<string, 'Agent' | 'Personal'>>({ bkash: 'Personal', nagad: 'Personal', rocket: 'Personal' });
-  const [newLimit, setNewLimit] = useState<Record<string, string>>({ bkash: '25000', nagad: '25000', rocket: '25000' });
 
   const [announcementText, setAnnouncementText] = useState('');
   const [announcementEnabled, setAnnouncementEnabled] = useState(false);
