@@ -77,7 +77,7 @@ const WalletPage = () => {
     }
   }, [paymentSettings, method]);
 
-  const activeNumbers = paymentSettings[method]?.numbers?.filter((n: PaymentNumber) => n.active) || [];
+  const activeNumbers = (paymentSettings[method]?.numbers || []).filter((n: PaymentNumber) => n.active !== false);
 
   const handleRecharge = async () => {
     const amt = parseInt(amount);
