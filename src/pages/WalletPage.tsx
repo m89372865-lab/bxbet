@@ -49,10 +49,15 @@ const WalletPage = () => {
 
   useEffect(() => {
     const unsub = onPaymentSettings((data) => {
+      console.log('[Wallet] Live payment settings received:', data);
+      const normalize = (m: any) => ({
+        numbers: Array.isArray(m?.numbers) ? m.numbers : [],
+        enabled: m?.enabled !== false,
+      });
       setPaymentSettings({
-        bkash: data?.bkash ?? { numbers: [], enabled: true },
-        nagad: data?.nagad ?? { numbers: [], enabled: true },
-        rocket: data?.rocket ?? { numbers: [], enabled: true },
+        bkash: normalize(data?.bkash),
+        nagad: normalize(data?.nagad),
+        rocket: normalize(data?.rocket),
         instructions: data?.instructions ?? '',
       });
     });
