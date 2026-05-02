@@ -171,6 +171,33 @@ const WalletPage = () => {
         </div>
         <Input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Enter amount (৳100 - ৳20,000)" className="bg-surface-2 border-border" />
 
+        {tab === 'recharge' && (
+          <div className="bg-surface-2 rounded-xl p-3 space-y-2 border border-border/50">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Live Preview · {method}</p>
+              <span className={`text-[10px] px-2 py-0.5 rounded-full ${paymentSettings[method]?.enabled ? 'bg-neon-green/20 text-neon-green' : 'bg-destructive/20 text-destructive'}`}>
+                {paymentSettings[method]?.enabled ? 'Enabled' : 'Disabled'}
+              </span>
+            </div>
+            {activeNumbers.length === 0 ? (
+              <p className="text-xs text-destructive">No active numbers configured. Users cannot deposit via {method}.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {activeNumbers.map((num: PaymentNumber) => (
+                  <div key={num.id} className="flex items-center gap-2 bg-surface-3 rounded-lg p-2">
+                    <span className="font-display text-sm font-bold text-gold flex-1">{num.number}</span>
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded ${num.label === 'Agent' ? 'bg-neon-violet/20 text-neon-violet' : 'bg-neon-green/20 text-neon-green'}`}>{num.label}</span>
+                    <button onClick={() => { navigator.clipboard.writeText(num.number); toast.success('Copied!'); }}>
+                      <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p className="text-[10px] text-muted-foreground">This is what users see on their deposit screen — updates live from admin panel.</p>
+          </div>
+        )}
+
         {tab === 'recharge' && showAdminNumber && (
           <div className="bg-surface-2 rounded-xl p-4 animate-slide-up space-y-3">
             {paymentSettings.instructions && (
