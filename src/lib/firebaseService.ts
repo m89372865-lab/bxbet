@@ -168,23 +168,23 @@ export const getPaymentSettings = async () => {
   const snap = await getDoc(doc(db, 'settings', 'payment'));
   if (snap.exists()) return snap.data();
   return {
-    bkash: { numbers: [], enabled: true },
-    nagad: { numbers: [], enabled: true },
-    rocket: { numbers: [], enabled: true },
+    bkash: { numbers: [], active: true },
+    nagad: { numbers: [], active: true },
+    rocket: { numbers: [], active: true },
     instructions: "Please use 'Send Money' for Personal numbers and 'Cash Out' for Agent numbers.",
   };
 };
 
 export const updatePaymentSettings = async (data: any) => {
-  await setDoc(doc(db, 'settings', 'payment'), data, { merge: true });
+  await setDoc(doc(db, 'settings', 'payment'), data);
 };
 
 export const onPaymentSettings = (callback: (data: any) => void) => {
   return onSnapshot(doc(db, 'settings', 'payment'), (snap) => {
     callback(snap.exists() ? snap.data() : {
-      bkash: { numbers: [], enabled: true },
-      nagad: { numbers: [], enabled: true },
-      rocket: { numbers: [], enabled: true },
+      bkash: { numbers: [], active: true },
+      nagad: { numbers: [], active: true },
+      rocket: { numbers: [], active: true },
       instructions: "Please use 'Send Money' for Personal numbers and 'Cash Out' for Agent numbers.",
     });
   });
