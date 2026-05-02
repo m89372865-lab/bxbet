@@ -183,7 +183,7 @@ const WalletPage = () => {
             ) : (
               <div className="space-y-1.5">
                 {activeNumbers.map((num, index) => (
-                  <div key={num.id} className="flex items-center gap-2 bg-surface-3 rounded-lg p-2">
+                  <div key={`${method}-${num}-${index}`} className="flex items-center gap-2 bg-surface-3 rounded-lg p-2">
                     <span className="font-display text-sm font-bold text-gold flex-1">{num}</span>
                     <button onClick={() => { navigator.clipboard.writeText(num); toast.success('Copied!'); }}>
                       <Copy className="h-3.5 w-3.5 text-muted-foreground" />
@@ -204,22 +204,21 @@ const WalletPage = () => {
             {activeNumbers.length > 1 && (
               <div className="space-y-1">
                 <p className="text-xs text-muted-foreground">Select number:</p>
-                {activeNumbers.map((num: PaymentNumber) => (
-                  <button key={num.id} onClick={() => setSelectedPayNum(num)}
-                    className={`w-full flex items-center justify-between p-2 rounded-lg text-left text-sm ${selectedPayNum?.id === num.id ? 'bg-gold/20 border border-gold' : 'bg-surface-3'}`}>
-                    <span className="text-foreground">{num.number}</span>
-                    <span className={`text-xs px-1.5 py-0.5 rounded ${num.label === 'Agent' ? 'bg-neon-violet/20 text-neon-violet' : 'bg-neon-green/20 text-neon-green'}`}>{num.label}</span>
+                {activeNumbers.map((num, index) => (
+                  <button key={`${method}-select-${num}-${index}`} onClick={() => setSelectedPayNum(num)}
+                    className={`w-full flex items-center justify-between p-2 rounded-lg text-left text-sm ${selectedPayNum === num ? 'bg-gold/20 border border-gold' : 'bg-surface-3'}`}>
+                    <span className="text-foreground">{num}</span>
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-neon-green/20 text-neon-green">Active</span>
                   </button>
                 ))}
               </div>
             )}
             {selectedPayNum && (
               <div>
-                <p className="text-xs text-muted-foreground mb-1">Send ৳{amount} to this {method} number ({selectedPayNum.label}):</p>
+                <p className="text-xs text-muted-foreground mb-1">Send ৳{amount} to this {method} number:</p>
                 <div className="flex items-center gap-2 bg-surface-3 rounded-lg p-3">
-                  <span className="font-display font-bold text-gold flex-1">{selectedPayNum.number}</span>
-                  <span className={`text-xs px-1.5 py-0.5 rounded ${selectedPayNum.label === 'Agent' ? 'bg-neon-violet/20 text-neon-violet' : 'bg-neon-green/20 text-neon-green'}`}>{selectedPayNum.label}</span>
-                  <button onClick={() => { navigator.clipboard.writeText(selectedPayNum.number); toast.success('Copied!'); }}>
+                  <span className="font-display font-bold text-gold flex-1">{selectedPayNum}</span>
+                  <button onClick={() => { navigator.clipboard.writeText(selectedPayNum); toast.success('Copied!'); }}>
                     <Copy className="h-4 w-4 text-muted-foreground" />
                   </button>
                 </div>
@@ -227,11 +226,10 @@ const WalletPage = () => {
             )}
             {activeNumbers.length === 1 && !selectedPayNum && (
               <div>
-                <p className="text-xs text-muted-foreground mb-1">Send ৳{amount} to this {method} number ({activeNumbers[0].label}):</p>
+                <p className="text-xs text-muted-foreground mb-1">Send ৳{amount} to this {method} number:</p>
                 <div className="flex items-center gap-2 bg-surface-3 rounded-lg p-3">
-                  <span className="font-display font-bold text-gold flex-1">{activeNumbers[0].number}</span>
-                  <span className={`text-xs px-1.5 py-0.5 rounded ${activeNumbers[0].label === 'Agent' ? 'bg-neon-violet/20 text-neon-violet' : 'bg-neon-green/20 text-neon-green'}`}>{activeNumbers[0].label}</span>
-                  <button onClick={() => { navigator.clipboard.writeText(activeNumbers[0].number); toast.success('Copied!'); }}>
+                  <span className="font-display font-bold text-gold flex-1">{activeNumbers[0]}</span>
+                  <button onClick={() => { navigator.clipboard.writeText(activeNumbers[0]); toast.success('Copied!'); }}>
                     <Copy className="h-4 w-4 text-muted-foreground" />
                   </button>
                 </div>
