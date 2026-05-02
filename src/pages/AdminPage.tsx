@@ -454,21 +454,18 @@ const AdminPage = () => {
             <div key={method} className="bg-surface-2 rounded-xl p-4">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="font-semibold text-foreground capitalize">{method}</h3>
-                <button onClick={() => toggleMethodEnabled(method)} className={`w-12 h-6 rounded-full transition-colors ${paySettings[method].enabled ? 'bg-neon-green' : 'bg-surface-3'}`}>
-                  <div className={`w-5 h-5 rounded-full bg-foreground transition-transform ${paySettings[method].enabled ? 'translate-x-6' : 'translate-x-0.5'}`} />
+                <button onClick={() => toggleMethodEnabled(method)} className={`w-12 h-6 rounded-full transition-colors ${paySettings[method].active ? 'bg-neon-green' : 'bg-surface-3'}`}>
+                  <div className={`w-5 h-5 rounded-full bg-foreground transition-transform ${paySettings[method].active ? 'translate-x-6' : 'translate-x-0.5'}`} />
                 </button>
               </div>
 
-              {paySettings[method].numbers.map(num => (
-                <div key={num.id} className="flex items-center gap-2 mb-2 p-2 bg-surface-3 rounded-lg">
+              {paySettings[method].numbers.map((num, index) => (
+                <div key={`${method}-${num}-${index}`} className="flex items-center gap-2 mb-2 p-2 bg-surface-3 rounded-lg">
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-foreground truncate">{num.number}</p>
-                    <p className="text-xs text-muted-foreground">{num.label} • Limit: ৳{(num.limit ?? 0).toLocaleString()}</p>
+                    <p className="text-sm text-foreground truncate">{num}</p>
+                    <p className="text-xs text-muted-foreground">Saved to settings/payment → {method}.numbers[]</p>
                   </div>
-                  <button onClick={() => toggleNumberActive(method, num.id)} className={`px-2 py-1 rounded text-xs font-semibold ${num.active ? 'bg-neon-green/20 text-neon-green' : 'bg-neon-red/20 text-neon-red'}`}>
-                    {num.active ? 'Active' : 'Off'}
-                  </button>
-                  <button onClick={() => removeNumber(method, num.id)} className="p-1 text-neon-red">
+                  <button onClick={() => removeNumber(method, index)} className="p-1 text-neon-red">
                     <Trash2 className="h-3 w-3" />
                   </button>
                 </div>
@@ -477,13 +474,7 @@ const AdminPage = () => {
               <div className="mt-2 space-y-2">
                 <Input value={newNum[method]} onChange={e => setNewNum(p => ({ ...p, [method]: e.target.value }))} placeholder={`Add ${method} number`} className="bg-surface-3 border-border text-sm" />
                 <div className="flex gap-2">
-                  <select value={newLabel[method]} onChange={e => setNewLabel(p => ({ ...p, [method]: e.target.value as 'Agent' | 'Personal' }))}
-                    className="flex-1 bg-surface-3 border border-border rounded-lg px-2 py-1.5 text-xs text-foreground">
-                    <option value="Personal">Personal</option>
-                    <option value="Agent">Agent</option>
-                  </select>
-                  <Input value={newLimit[method]} onChange={e => setNewLimit(p => ({ ...p, [method]: e.target.value }))} placeholder="Limit" className="flex-1 bg-surface-3 border-border text-xs" />
-                  <button onClick={() => addNumber(method)} className="p-2 bg-gold/20 rounded-lg text-gold">
+                  <button onClick={() => addNumber(method)} className="w-full p-2 bg-gold/20 rounded-lg text-gold flex justify-center">
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
