@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { Gamepad2, Wallet, Users, TrendingUp, Trophy, Star, Plane, Gift } from 'lucide-react';
+import { Gamepad2, Wallet, Users, TrendingUp, Trophy, Star, Gift } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 const HomePage = () => {
@@ -30,21 +30,6 @@ const HomePage = () => {
         <Trophy className="absolute right-4 top-4 h-20 w-20 text-primary-foreground/10" />
       </div>
 
-      {/* Aviator Banner */}
-      <div className="rounded-xl p-5 mb-6 relative overflow-hidden border border-gold/30"
-           style={{ background: 'linear-gradient(135deg, hsl(0 70% 25%), hsl(222 47% 10%))' }}>
-        <div className="relative z-10">
-          <h2 className="font-display text-xl font-bold text-gold mb-1 flex items-center gap-2">
-            <Plane className="h-5 w-5" /> Aviator
-          </h2>
-          <p className="text-foreground/80 text-sm mb-3">Crash game • Cashout before it explodes</p>
-          <Button variant="gold" size="sm" onClick={() => navigate('/aviator')}>
-            Fly Now
-          </Button>
-        </div>
-        <Plane className="absolute right-4 top-4 h-20 w-20 text-gold/10" fill="currentColor" />
-      </div>
-
       {/* Daily Spin Banner */}
       <button
         onClick={() => navigate('/spin')}
@@ -63,10 +48,9 @@ const HomePage = () => {
       </button>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-3 gap-3 mb-6">
         {[
           { icon: Gamepad2, label: 'Win Go', path: '/game', color: 'text-neon-green' },
-          { icon: Plane, label: 'Aviator', path: '/aviator', color: 'text-gold' },
           { icon: Gift, label: 'Spin', path: '/spin', color: 'text-neon-violet' },
           { icon: Users, label: 'Invite', path: '/promotion', color: 'text-neon-violet' },
         ].map(item => (

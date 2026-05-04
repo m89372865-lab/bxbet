@@ -8,7 +8,6 @@ import FloatingSupport from "@/components/FloatingSupport";
 import AnnouncementPopup from "@/components/AnnouncementPopup";
 import HomePage from "./pages/HomePage";
 import GamePage from "./pages/GamePage";
-import AviatorPage from "./pages/AviatorPage";
 import SpinPage from "./pages/SpinPage";
 import GameHistoryPage from "./pages/GameHistoryPage";
 import WalletPage from "./pages/WalletPage";
@@ -49,7 +48,6 @@ const AppRoutes = () => {
       <Route path="/register" element={user ? <Navigate to="/" replace /> : <RegisterPage />} />
       <Route path="/" element={<ProtectedRoute><AppLayout><HomePage /></AppLayout></ProtectedRoute>} />
       <Route path="/game" element={<ProtectedRoute><AppLayout><GamePage /></AppLayout></ProtectedRoute>} />
-      <Route path="/aviator" element={<ProtectedRoute><AppLayout><AviatorPage /></AppLayout></ProtectedRoute>} />
       <Route path="/spin" element={<ProtectedRoute><AppLayout><SpinPage /></AppLayout></ProtectedRoute>} />
       <Route path="/game-history" element={<ProtectedRoute><AppLayout><GameHistoryPage /></AppLayout></ProtectedRoute>} />
       <Route path="/wallet" element={<ProtectedRoute><AppLayout><WalletPage /></AppLayout></ProtectedRoute>} />
