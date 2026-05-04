@@ -3,7 +3,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Shield, Users, Wallet, Gamepad2, Settings, ArrowLeft, Power, Check, X, Search, Megaphone, AlertTriangle, Link, Plus, Trash2, Plane, Gift } from 'lucide-react';
+import { Shield, Users, Wallet, Gamepad2, Settings, ArrowLeft, Power, Check, X, Search, Megaphone, AlertTriangle, Link, Plus, Trash2, Gift } from 'lucide-react';
 import { SpinConfig, SpinReward, DEFAULT_SPIN_CONFIG, getSpinConfig, updateSpinConfig } from '@/lib/spinService';
 import { toast } from 'sonner';
 import {
@@ -24,7 +24,7 @@ import {
   getRegistrationLogs,
 } from '@/lib/firebaseService';
 
-type AdminTab = 'predictions' | 'aviator' | 'spin' | 'finance' | 'users' | 'payments' | 'settings' | 'announce' | 'fraud';
+type AdminTab = 'predictions' | 'spin' | 'finance' | 'users' | 'payments' | 'settings' | 'announce' | 'fraud';
 
 interface PaymentMethodConfig {
   numbers: string[];
@@ -53,8 +53,6 @@ const AdminPage = () => {
   const [autoProfit, setAutoProfit] = useState(false);
   const [searchPhone, setSearchPhone] = useState('');
   const [maintenance, setMaintenance] = useState(false);
-  const [aviatorManualCrash, setAviatorManualCrash] = useState('');
-  const [aviatorAutoProfit, setAviatorAutoProfit] = useState(false);
 
   const [paySettings, setPaySettings] = useState<PaymentSettingsV2>(defaultPaymentSettings);
   const [newNum, setNewNum] = useState<Record<string, string>>({ bkash: '', nagad: '', rocket: '' });
@@ -91,7 +89,6 @@ const AdminPage = () => {
     const unsubAdmin = onAdminSettings((s) => {
       setAutoProfit(s.autoProfit === true);
       setMaintenance(s.maintenance === true);
-      setAviatorAutoProfit(s.aviatorAutoProfit === true);
     });
     // Live-sync payment settings so admin always sees latest from Firestore
     const unsubPay = onPaymentSettings((data) => {
@@ -220,7 +217,6 @@ const AdminPage = () => {
 
   const tabs: { id: AdminTab; icon: any; label: string }[] = [
     { id: 'predictions', icon: Gamepad2, label: 'Win Go' },
-    { id: 'aviator', icon: Plane, label: 'Aviator' },
     { id: 'spin', icon: Gift, label: 'Spin' },
     { id: 'finance', icon: Wallet, label: 'Finance' },
     { id: 'users', icon: Users, label: 'Users' },
@@ -247,20 +243,6 @@ const AdminPage = () => {
     setSpinCfg(prev => ({ ...prev, rewards: prev.rewards.filter(r => r.id !== id) }));
   };
 
-  const setAviatorManualCrashHandler = async () => {
-    const v = parseFloat(aviatorManualCrash);
-    if (isNaN(v) || v < 1 || v > 1000) { toast.error('Enter 1.00 - 1000.00'); return; }
-    await updateAdminSettings({ aviatorManualCrash: v });
-    toast.success(`Next Aviator crash set to ${v.toFixed(2)}x`);
-    setAviatorManualCrash('');
-  };
-
-  const toggleAviatorAutoProfit = async () => {
-    const newVal = !aviatorAutoProfit;
-    setAviatorAutoProfit(newVal);
-    await updateAdminSettings({ aviatorAutoProfit: newVal });
-    toast.success(newVal ? 'Aviator auto-profit ON' : 'Aviator auto-profit OFF');
-  };
 
   return (
     <div className="min-h-screen px-4 pt-4 pb-6 max-w-lg mx-auto">
@@ -304,33 +286,6 @@ const AdminPage = () => {
         </div>
       )}
 
-      {tab === 'aviator' && (
-        <div className="space-y-4">
-          <div className="bg-surface-2 rounded-xl p-4">
-            <h2 className="font-semibold text-foreground mb-3 flex items-center gap-2">
-              <Plane className="h-4 w-4 text-gold" /> Manual Crash Override
-            </h2>
-            <p className="text-xs text-muted-foreground mb-2">Set the next round's crash multiplier (1.00 - 1000.00). Cleared after one use.</p>
-            <div className="flex gap-2">
-              <Input value={aviatorManualCrash} onChange={e => setAviatorManualCrash(e.target.value)} placeholder="e.g. 1.50" className="bg-surface-3 border-border" />
-              <Button variant="gold" onClick={setAviatorManualCrashHandler}>Set</Button>
-            </div>
-          </div>
-          <div className="bg-surface-2 rounded-xl p-4">
-            <h2 className="font-semibold text-foreground mb-3">Auto-Profit Mode</h2>
-            <p className="text-xs text-muted-foreground mb-2">When ON: rounds with active bets crash early (1.00x – 1.30x).</p>
-            <div className="flex items-center justify-between">
-              <p className="text-sm text-foreground">Crash early on active bets</p>
-              <button onClick={toggleAviatorAutoProfit} className={`w-12 h-6 rounded-full transition-colors ${aviatorAutoProfit ? 'bg-neon-green' : 'bg-surface-3'}`}>
-                <div className={`w-5 h-5 rounded-full bg-foreground transition-transform ${aviatorAutoProfit ? 'translate-x-6' : 'translate-x-0.5'}`} />
-              </button>
-            </div>
-          </div>
-          <div className="bg-surface-2 rounded-xl p-4">
-            <p className="text-xs text-muted-foreground">Priority: Manual → Auto-Profit → Provably-Fair Random</p>
-          </div>
-        </div>
-      )}
 
       {tab === 'finance' && (
         <div className="space-y-4">
