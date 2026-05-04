@@ -105,17 +105,36 @@ const GamePage = () => {
     return () => unsub();
   }, []);
 
-  // Real-time user bets listener
+  // Real-time user bets listener (also triggers win popup + sound)
+  const seenWinIdsRef = useRef<Set<string>>(new Set());
+  const initialBetsLoadedRef = useRef(false);
   useEffect(() => {
     if (!firebaseUser) return;
     const unsub = onUserBets(firebaseUser.uid, (bets) => {
-      setMyBets(bets.map(b => ({
-        ...b,
-        result: b.result || null,
-      })));
+      const normalized = bets.map(b => ({ ...b, result: b.result || null }));
+      setMyBets(normalized);
+
+      // Skip popup on the very first snapshot (avoid popping for old wins on load)
+      if (!initialBetsLoadedRef.current) {
+        normalized.forEach(b => { if (b.id && b.result === 'win') seenWinIdsRef.current.add(b.id); });
+        initialBetsLoadedRef.current = true;
+        return;
+      }
+
+      for (const b of normalized) {
+        if (b.id && b.result === 'win' && !seenWinIdsRef.current.has(b.id)) {
+          seenWinIdsRef.current.add(b.id);
+          const amount = b.payout || 0;
+          setWinPopup({ amount });
+          playWin();
+          setTimeout(() => setWinPopup(null), 2500);
+        } else if (b.id && b.result === 'lose') {
+          seenWinIdsRef.current.add(b.id);
+        }
+      }
     });
     return () => unsub();
-  }, [firebaseUser]);
+  }, [firebaseUser, playWin]);
 
   // Hybrid result logic
   const calculateResult = useCallback(async (): Promise<number> => {
