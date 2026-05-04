@@ -400,6 +400,15 @@ const GamePage = () => {
           )}
         </div>
       )}
+      {winPopup && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center pointer-events-none px-6">
+          <div className="bg-surface-2 border-2 border-gold rounded-2xl px-6 py-5 text-center glow-gold animate-slide-up max-w-xs w-full pointer-events-auto">
+            <p className="text-3xl mb-1">🎉</p>
+            <p className="font-display text-base font-bold gradient-gold-text">Congratulations!</p>
+            <p className="text-sm text-foreground mt-1">You won <span className="font-display font-bold text-gold">৳{winPopup.amount}</span></p>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
