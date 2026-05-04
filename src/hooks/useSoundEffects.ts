@@ -32,6 +32,14 @@ export const useSoundEffects = () => {
     setTimeout(() => createBeep(784, 0.25, 0.3), 300);
   }, []);
 
-  return { playTick, playResult };
+  const playWin = useCallback(() => {
+    // Cheerful ascending chime
+    createBeep(660, 0.12, 0.35, 'triangle');
+    setTimeout(() => createBeep(880, 0.12, 0.35, 'triangle'), 110);
+    setTimeout(() => createBeep(1175, 0.18, 0.4, 'triangle'), 220);
+    setTimeout(() => createBeep(1320, 0.28, 0.35, 'triangle'), 380);
+  }, []);
+
+  return { playTick, playResult, playWin };
 };
 

@@ -3,12 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy, Clock } from 'lucide-react';
+import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy, Clock, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { createTransaction, onPaymentSettings } from '@/lib/firebaseService';
 
 type Tab = 'recharge' | 'withdraw';
 type PaymentMethod = 'bkash' | 'nagad' | 'rocket';
+type DepositStep = 'amount' | 'method' | 'pay';
 
 interface PaymentMethodConfig {
   numbers: string[];
@@ -26,11 +27,11 @@ const WalletPage = () => {
   const navigate = useNavigate();
   const { user, firebaseUser } = useAuth();
   const [tab, setTab] = useState<Tab>('recharge');
+  const [step, setStep] = useState<DepositStep>('amount');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('bkash');
   const [trxId, setTrxId] = useState('');
   const [walletNumber, setWalletNumber] = useState('');
-  const [showAdminNumber, setShowAdminNumber] = useState(false);
   const [selectedPayNum, setSelectedPayNum] = useState<string | null>(null);
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettingsV2>({
     bkash: { numbers: [], active: false },
@@ -41,7 +42,6 @@ const WalletPage = () => {
 
   useEffect(() => {
     const unsub = onPaymentSettings((data) => {
-      console.log('[Wallet] Live payment settings received:', data);
       const normalize = (m: any) => ({
         numbers: Array.isArray(m?.numbers)
           ? m.numbers.map((item: any) => typeof item === 'string' ? item : item?.number).filter(Boolean)
@@ -58,38 +58,42 @@ const WalletPage = () => {
     return () => unsub();
   }, []);
 
-  // Auto-switch off a disabled method so user is never stuck on a dimmed tab
-  useEffect(() => {
-    if (!paymentSettings[method]?.active) {
-      const fallback = (['bkash', 'nagad', 'rocket'] as PaymentMethod[])
-        .find(m => paymentSettings[m]?.active);
-      if (fallback && fallback !== method) {
-        setMethod(fallback);
-        setShowAdminNumber(false);
-        setSelectedPayNum(null);
-      }
-    }
-  }, [paymentSettings, method]);
+  const resetDeposit = () => {
+    setStep('amount');
+    setAmount('');
+    setTrxId('');
+    setSelectedPayNum(null);
+  };
 
   const activeNumbers = paymentSettings[method]?.active ? (paymentSettings[method]?.numbers || []) : [];
+  const methodAvailable = (m: PaymentMethod) =>
+    paymentSettings[m]?.active && (paymentSettings[m]?.numbers?.length || 0) > 0;
 
-  const handleRecharge = async () => {
+  const handleNext = () => {
     const amt = parseInt(amount);
     if (isNaN(amt) || amt < 100 || amt > 20000) { toast.error('Amount: ৳100 - ৳20,000'); return; }
-    if (!paymentSettings[method]?.active) { toast.error(`${method} is currently disabled`); return; }
+    setStep('method');
+  };
 
-    if (!showAdminNumber) {
-      if (activeNumbers.length === 0) { toast.error('No active numbers for this method'); return; }
-      setSelectedPayNum(activeNumbers[0]);
-      setShowAdminNumber(true);
+  const handleSelectMethod = (m: PaymentMethod) => {
+    if (!methodAvailable(m)) {
+      toast.error('Payment method temporarily unavailable');
       return;
     }
+    setMethod(m);
+    const nums = paymentSettings[m].numbers;
+    setSelectedPayNum(nums[0] || null);
+    setStep('pay');
+  };
 
+  const handleSubmitDeposit = async () => {
+    const amt = parseInt(amount);
     if (!trxId.trim()) { toast.error('Enter Transaction ID'); return; }
     if (!firebaseUser?.uid) { toast.error('Please log in again'); return; }
+    if (!selectedPayNum) { toast.error('No payment number selected'); return; }
 
     try {
-      const ref = await createTransaction({
+      await createTransaction({
         type: 'recharge',
         amount: amt,
         method,
@@ -97,11 +101,10 @@ const WalletPage = () => {
         trxId: trxId.trim(),
         userId: firebaseUser.uid,
         userPhone: user?.phone,
-        payToNumber: selectedPayNum || activeNumbers[0] || null,
+        payToNumber: selectedPayNum,
       });
-      console.log('[Wallet] Deposit request created:', ref?.id);
       toast.success('Deposit request submitted! Awaiting approval.');
-      setAmount(''); setTrxId(''); setShowAdminNumber(false); setSelectedPayNum(null);
+      resetDeposit();
     } catch (err) {
       console.error('[Wallet] Failed to submit deposit:', err);
       toast.error('Failed to submit. Please try again.');
@@ -128,6 +131,7 @@ const WalletPage = () => {
   };
 
   const methodIcons: Record<PaymentMethod, string> = { bkash: '🟪', nagad: '🟧', rocket: '🟣' };
+  const methodLabel: Record<PaymentMethod, string> = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket' };
 
   return (
     <div className="pb-20 px-4 pt-4 max-w-lg mx-auto">
@@ -141,7 +145,7 @@ const WalletPage = () => {
       </div>
 
       <div className="flex gap-2 mb-4">
-        <button onClick={() => { setTab('recharge'); setShowAdminNumber(false); }} className={`flex items-center gap-1 flex-1 py-3 rounded-lg font-semibold text-sm justify-center ${tab === 'recharge' ? 'gradient-gold text-primary-foreground' : 'bg-surface-2 text-muted-foreground'}`}>
+        <button onClick={() => { setTab('recharge'); resetDeposit(); }} className={`flex items-center gap-1 flex-1 py-3 rounded-lg font-semibold text-sm justify-center ${tab === 'recharge' ? 'gradient-gold text-primary-foreground' : 'bg-surface-2 text-muted-foreground'}`}>
           <ArrowDownCircle className="h-4 w-4" /> Recharge
         </button>
         <button onClick={() => setTab('withdraw')} className={`flex items-center gap-1 flex-1 py-3 rounded-lg font-semibold text-sm justify-center ${tab === 'withdraw' ? 'gradient-gold text-primary-foreground' : 'bg-surface-2 text-muted-foreground'}`}>
@@ -149,104 +153,133 @@ const WalletPage = () => {
         </button>
       </div>
 
-      <div className="flex gap-2 mb-4">
-        {(['bkash', 'nagad', 'rocket'] as PaymentMethod[]).map(m => (
-          <button key={m} onClick={() => { setMethod(m); setShowAdminNumber(false); setSelectedPayNum(null); }}
-            disabled={!paymentSettings[m]?.active}
-            className={`flex-1 py-3 rounded-lg text-center text-sm font-semibold transition-all ${method === m ? 'border-2 border-gold bg-surface-2' : 'bg-surface-2 border-2 border-transparent'} ${!paymentSettings[m]?.active ? 'opacity-40' : ''}`}>
-            <span className="text-lg">{methodIcons[m]}</span>
-            <p className="text-xs capitalize text-foreground mt-1">{m}</p>
-          </button>
-        ))}
-      </div>
+      {tab === 'recharge' && (
+        <div className="space-y-3">
+          {/* STEP 1: Amount */}
+          {step === 'amount' && (
+            <>
+              <div className="grid grid-cols-4 gap-2">
+                {[100, 500, 1000, 5000].map(v => (
+                  <button key={v} onClick={() => setAmount(String(v))} className={`py-2 rounded-lg text-xs font-semibold ${amount === String(v) ? 'gradient-gold text-primary-foreground' : 'bg-surface-2 text-muted-foreground'}`}>
+                    ৳{v}
+                  </button>
+                ))}
+              </div>
+              <Input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Enter amount (৳100 - ৳20,000)" className="bg-surface-2 border-border" />
+              <Button variant="gold" className="w-full h-12" onClick={handleNext}>Next</Button>
+            </>
+          )}
 
-      <div className="space-y-3">
-        <div className="grid grid-cols-4 gap-2">
-          {[100, 500, 1000, 5000].map(v => (
-            <button key={v} onClick={() => setAmount(String(v))} className={`py-2 rounded-lg text-xs font-semibold ${amount === String(v) ? 'gradient-gold text-primary-foreground' : 'bg-surface-2 text-muted-foreground'}`}>
-              ৳{v}
-            </button>
-          ))}
-        </div>
-        <Input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Enter amount (৳100 - ৳20,000)" className="bg-surface-2 border-border" />
-
-        {tab === 'recharge' && (
-          <div className="bg-surface-2 rounded-xl p-3 space-y-2 border border-border/50">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Live Preview · {method}</p>
-              <span className={`text-[10px] px-2 py-0.5 rounded-full ${paymentSettings[method]?.active ? 'bg-neon-green/20 text-neon-green' : 'bg-destructive/20 text-destructive'}`}>
-                {paymentSettings[method]?.active ? 'Enabled' : 'Disabled'}
-              </span>
-            </div>
-            {activeNumbers.length === 0 ? (
-              <p className="text-xs text-destructive">No active numbers configured. Users cannot deposit via {method}.</p>
-            ) : (
-              <div className="space-y-1.5">
-                {activeNumbers.map((num, index) => (
-                  <div key={`${method}-${num}-${index}`} className="flex items-center gap-2 bg-surface-3 rounded-lg p-2">
-                    <span className="font-display text-sm font-bold text-gold flex-1">{num}</span>
-                    <button onClick={() => { navigator.clipboard.writeText(num); toast.success('Copied!'); }}>
-                      <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+          {/* STEP 2: Method selection */}
+          {step === 'method' && (
+            <div className="space-y-3 animate-slide-up">
+              <button onClick={() => setStep('amount')} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                <ArrowLeft className="h-3 w-3" /> Back
+              </button>
+              <p className="text-sm text-muted-foreground">Amount: <span className="text-gold font-semibold">৳{amount}</span></p>
+              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Select payment method</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(['bkash', 'nagad'] as PaymentMethod[]).map(m => {
+                  const available = methodAvailable(m);
+                  return (
+                    <button
+                      key={m}
+                      onClick={() => handleSelectMethod(m)}
+                      disabled={!available}
+                      className={`p-4 rounded-xl border-2 transition-all text-left ${available ? 'bg-surface-2 border-border hover:border-gold' : 'bg-surface-2 border-transparent opacity-50 cursor-not-allowed'}`}
+                    >
+                      <div className="text-2xl mb-1">{methodIcons[m]}</div>
+                      <p className="font-semibold text-foreground">{methodLabel[m]}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        {available ? 'Tap to continue' : 'Temporarily unavailable'}
+                      </p>
                     </button>
+                  );
+                })}
+              </div>
+              {!methodAvailable('bkash') && !methodAvailable('nagad') && (
+                <p className="text-xs text-destructive bg-destructive/10 rounded-lg p-3 text-center">
+                  Payment method temporarily unavailable
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* STEP 3: Show number + TrxID */}
+          {step === 'pay' && (
+            <div className="space-y-3 animate-slide-up">
+              <button onClick={() => setStep('method')} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                <ArrowLeft className="h-3 w-3" /> Back
+              </button>
+              <div className="bg-surface-2 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-semibold text-foreground">{methodLabel[method]} Payment</p>
+                  <span className="text-xs text-gold">৳{amount}</span>
+                </div>
+                {paymentSettings.instructions && (
+                  <p className="text-xs text-gold bg-gold/10 rounded-lg p-2">{paymentSettings.instructions}</p>
+                )}
+                {activeNumbers.length === 0 ? (
+                  <p className="text-xs text-destructive">Payment method temporarily unavailable</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-muted-foreground">Send ৳{amount} to:</p>
+                    {activeNumbers.map((num, index) => (
+                      <button
+                        key={`${method}-${num}-${index}`}
+                        onClick={() => setSelectedPayNum(num)}
+                        className={`w-full flex items-center gap-2 rounded-lg p-3 text-left transition-all ${selectedPayNum === num ? 'bg-gold/20 border-2 border-gold' : 'bg-surface-3 border-2 border-transparent'}`}
+                      >
+                        <span className="font-display text-base font-bold text-gold flex-1">{num}</span>
+                        <span
+                          role="button"
+                          tabIndex={0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigator.clipboard.writeText(num);
+                            toast.success('Copied!');
+                          }}
+                          className="p-1 rounded hover:bg-surface-2"
+                        >
+                          <Copy className="h-4 w-4 text-muted-foreground" />
+                        </span>
+                      </button>
+                    ))}
                   </div>
-                ))}
+                )}
+                <Input value={trxId} onChange={e => setTrxId(e.target.value)} placeholder="Enter Transaction ID (TrxID)" className="bg-surface-3 border-border" />
+                <Button variant="gold" className="w-full h-12" onClick={handleSubmitDeposit} disabled={activeNumbers.length === 0}>
+                  Submit Deposit
+                </Button>
               </div>
-            )}
-            <p className="text-[10px] text-muted-foreground">This is what users see on their deposit screen — updates live from admin panel.</p>
-          </div>
-        )}
+            </div>
+          )}
+        </div>
+      )}
 
-        {tab === 'recharge' && showAdminNumber && (
-          <div className="bg-surface-2 rounded-xl p-4 animate-slide-up space-y-3">
-            {paymentSettings.instructions && (
-              <p className="text-xs text-gold bg-gold/10 rounded-lg p-2">{paymentSettings.instructions}</p>
-            )}
-            {activeNumbers.length > 1 && (
-              <div className="space-y-1">
-                <p className="text-xs text-muted-foreground">Select number:</p>
-                {activeNumbers.map((num, index) => (
-                  <button key={`${method}-select-${num}-${index}`} onClick={() => setSelectedPayNum(num)}
-                    className={`w-full flex items-center justify-between p-2 rounded-lg text-left text-sm ${selectedPayNum === num ? 'bg-gold/20 border border-gold' : 'bg-surface-3'}`}>
-                    <span className="text-foreground">{num}</span>
-                    <span className="text-xs px-1.5 py-0.5 rounded bg-neon-green/20 text-neon-green">Active</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {selectedPayNum && (
-              <div>
-                <p className="text-xs text-muted-foreground mb-1">Send ৳{amount} to this {method} number:</p>
-                <div className="flex items-center gap-2 bg-surface-3 rounded-lg p-3">
-                  <span className="font-display font-bold text-gold flex-1">{selectedPayNum}</span>
-                  <button onClick={() => { navigator.clipboard.writeText(selectedPayNum); toast.success('Copied!'); }}>
-                    <Copy className="h-4 w-4 text-muted-foreground" />
-                  </button>
-                </div>
-              </div>
-            )}
-            {activeNumbers.length === 1 && !selectedPayNum && (
-              <div>
-                <p className="text-xs text-muted-foreground mb-1">Send ৳{amount} to this {method} number:</p>
-                <div className="flex items-center gap-2 bg-surface-3 rounded-lg p-3">
-                  <span className="font-display font-bold text-gold flex-1">{activeNumbers[0]}</span>
-                  <button onClick={() => { navigator.clipboard.writeText(activeNumbers[0]); toast.success('Copied!'); }}>
-                    <Copy className="h-4 w-4 text-muted-foreground" />
-                  </button>
-                </div>
-              </div>
-            )}
-            <Input value={trxId} onChange={e => setTrxId(e.target.value)} placeholder="Enter Transaction ID (TrxID)" className="bg-surface-3 border-border" />
+      {tab === 'withdraw' && (
+        <div className="space-y-3">
+          <div className="flex gap-2">
+            {(['bkash', 'nagad', 'rocket'] as PaymentMethod[]).map(m => (
+              <button key={m} onClick={() => setMethod(m)}
+                className={`flex-1 py-3 rounded-lg text-center text-sm font-semibold transition-all ${method === m ? 'border-2 border-gold bg-surface-2' : 'bg-surface-2 border-2 border-transparent'}`}>
+                <span className="text-lg">{methodIcons[m]}</span>
+                <p className="text-xs capitalize text-foreground mt-1">{m}</p>
+              </button>
+            ))}
           </div>
-        )}
-
-        {tab === 'withdraw' && (
+          <div className="grid grid-cols-4 gap-2">
+            {[100, 500, 1000, 5000].map(v => (
+              <button key={v} onClick={() => setAmount(String(v))} className={`py-2 rounded-lg text-xs font-semibold ${amount === String(v) ? 'gradient-gold text-primary-foreground' : 'bg-surface-2 text-muted-foreground'}`}>
+                ৳{v}
+              </button>
+            ))}
+          </div>
+          <Input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Enter amount (৳100 - ৳20,000)" className="bg-surface-2 border-border" />
           <Input value={walletNumber} onChange={e => setWalletNumber(e.target.value)} placeholder={`Your ${method} number`} className="bg-surface-2 border-border" />
-        )}
-
-        <Button variant="gold" className="w-full h-12" onClick={tab === 'recharge' ? handleRecharge : handleWithdraw}>
-          {tab === 'recharge' ? (showAdminNumber ? 'Submit Deposit' : 'Proceed') : 'Request Withdrawal'}
-        </Button>
-      </div>
+          <Button variant="gold" className="w-full h-12" onClick={handleWithdraw}>Request Withdrawal</Button>
+        </div>
+      )}
     </div>
   );
 };

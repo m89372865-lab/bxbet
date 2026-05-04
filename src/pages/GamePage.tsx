@@ -71,8 +71,9 @@ const GamePage = () => {
   const [showAllHistory, setShowAllHistory] = useState(false);
   const periodRef = useRef('');
 
-  const { playTick, playResult } = useSoundEffects();
+  const { playTick, playResult, playWin } = useSoundEffects();
   const duration = mode === '30s' ? 30 : 60;
+  const [winPopup, setWinPopup] = useState<{ amount: number } | null>(null);
 
   const generatePeriod = useCallback((counter: number) => {
     const now = new Date();
@@ -104,17 +105,36 @@ const GamePage = () => {
     return () => unsub();
   }, []);
 
-  // Real-time user bets listener
+  // Real-time user bets listener (also triggers win popup + sound)
+  const seenWinIdsRef = useRef<Set<string>>(new Set());
+  const initialBetsLoadedRef = useRef(false);
   useEffect(() => {
     if (!firebaseUser) return;
     const unsub = onUserBets(firebaseUser.uid, (bets) => {
-      setMyBets(bets.map(b => ({
-        ...b,
-        result: b.result || null,
-      })));
+      const normalized = bets.map(b => ({ ...b, result: b.result || null }));
+      setMyBets(normalized);
+
+      // Skip popup on the very first snapshot (avoid popping for old wins on load)
+      if (!initialBetsLoadedRef.current) {
+        normalized.forEach(b => { if (b.id && b.result === 'win') seenWinIdsRef.current.add(b.id); });
+        initialBetsLoadedRef.current = true;
+        return;
+      }
+
+      for (const b of normalized) {
+        if (b.id && b.result === 'win' && !seenWinIdsRef.current.has(b.id)) {
+          seenWinIdsRef.current.add(b.id);
+          const amount = b.payout || 0;
+          setWinPopup({ amount });
+          playWin();
+          setTimeout(() => setWinPopup(null), 2500);
+        } else if (b.id && b.result === 'lose') {
+          seenWinIdsRef.current.add(b.id);
+        }
+      }
     });
     return () => unsub();
-  }, [firebaseUser]);
+  }, [firebaseUser, playWin]);
 
   // Hybrid result logic
   const calculateResult = useCallback(async (): Promise<number> => {
@@ -378,6 +398,15 @@ const GamePage = () => {
               </div>
             ))
           )}
+        </div>
+      )}
+      {winPopup && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center pointer-events-none px-6">
+          <div className="bg-surface-2 border-2 border-gold rounded-2xl px-6 py-5 text-center glow-gold animate-slide-up max-w-xs w-full pointer-events-auto">
+            <p className="text-3xl mb-1">🎉</p>
+            <p className="font-display text-base font-bold gradient-gold-text">Congratulations!</p>
+            <p className="text-sm text-foreground mt-1">You won <span className="font-display font-bold text-gold">৳{winPopup.amount}</span></p>
+          </div>
         </div>
       )}
     </div>
