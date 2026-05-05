@@ -71,6 +71,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               id: profile.id,
               phone: profile.phone || '',
               balance: profile.balance || 0,
+              turnoverRequired: profile.turnoverRequired || 0,
               inviteCode: profile.inviteCode || '',
               referredBy: profile.referredBy,
               isBlocked: profile.isBlocked || false,
