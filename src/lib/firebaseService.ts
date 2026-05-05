@@ -98,10 +98,30 @@ export const onPendingTransactions = (callback: (txns: any[]) => void) => {
 
 // ==================== GAME RESULTS ====================
 export const addGameResult = async (result: any) => {
-  await addDoc(collection(db, 'gameResults'), {
-    ...result,
-    createdAt: Timestamp.now(),
-  });
+  // Deterministic doc id from period prevents duplicate writes from multiple clients
+  const id = String(result.period);
+  const ref = doc(db, 'gameResults', id);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists()) throw new Error('ALREADY_EXISTS');
+      tx.set(ref, { ...result, createdAt: Timestamp.now() });
+    });
+  } catch (e: any) {
+    if (e?.message === 'ALREADY_EXISTS') return false;
+    throw e;
+  }
+  // FIFO cleanup: keep only latest 10 results
+  try {
+    const old = await getDocs(query(collection(db, 'gameResults'), orderBy('createdAt', 'desc')));
+    const toDelete = old.docs.slice(10);
+    if (toDelete.length) {
+      const batch = writeBatch(db);
+      toDelete.forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
+  } catch (err) { console.warn('gameResults cleanup failed', err); }
+  return true;
 };
 
 export const onGameResults = (maxResults: number, callback: (results: any[]) => void) => {
