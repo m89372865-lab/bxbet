@@ -254,6 +254,11 @@ const GamePage = () => {
       result: null,
       payout: 0,
     });
+    // Decrease turnover requirement (clamped to 0). Win or lose — always.
+    try {
+      const { reduceTurnover } = await import('@/lib/firebaseService');
+      await reduceTurnover(firebaseUser.uid, amount);
+    } catch (err) { console.warn('reduceTurnover failed', err); }
     setSelectedBet(null);
     toast.success(`Bet placed: ${selectedBet.value} - ৳${amount}`);
   };
