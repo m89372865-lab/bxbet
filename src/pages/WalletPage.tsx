@@ -115,6 +115,10 @@ const WalletPage = () => {
     const amt = parseInt(amount);
     if (isNaN(amt) || amt < 100 || amt > 20000) { toast.error('Amount: ৳100 - ৳20,000'); return; }
     if (!user || user.balance < amt) { toast.error('Insufficient balance'); return; }
+    if ((user.turnoverRequired || 0) > 0) {
+      toast.error(`Withdrawal locked. Turnover left: ৳${user.turnoverRequired.toFixed(2)}`);
+      return;
+    }
     if (!walletNumber.trim()) { toast.error('Enter wallet number'); return; }
 
     await createTransaction({
