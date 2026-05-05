@@ -132,6 +132,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       await createUserProfile(cred.user.uid, {
         phone,
         balance: 0,
+        turnoverRequired: 0,
         inviteCode: generateInviteCode(),
         referredBy: inviteCode,
         isBlocked: false,
@@ -152,6 +153,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         await createUserProfile(cred.user.uid, {
           phone: cred.user.email || '',
           balance: 0,
+        turnoverRequired: 0,
           inviteCode: generateInviteCode(),
           referredBy: '',
           isBlocked: false,
