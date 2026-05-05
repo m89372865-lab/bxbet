@@ -12,8 +12,6 @@ import {
   placeBet as fbPlaceBet,
   getBetsByPeriod,
   updateBet,
-  getGameState,
-  updateGameState,
   onUserBets,
   getAdminSettings,
 } from '@/lib/firebaseService';
@@ -60,7 +58,6 @@ const GamePage = () => {
   const navigate = useNavigate();
   const [mode, setMode] = useState<GameMode>('1m');
   const [timeLeft, setTimeLeft] = useState(60);
-  const [periodCounter, setPeriodCounter] = useState(1);
   const [period, setPeriod] = useState('');
   const [betAmount, setBetAmount] = useState('10');
   const [selectedBet, setSelectedBet] = useState<{ type: BetType; value: string } | null>(null);
@@ -70,33 +67,29 @@ const GamePage = () => {
   const [isBettingOpen, setIsBettingOpen] = useState(true);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const periodRef = useRef('');
+  const processedPeriodsRef = useRef<Set<string>>(new Set());
 
   const { playTick, playResult, playWin } = useSoundEffects();
   const duration = mode === '30s' ? 30 : 60;
   const [winPopup, setWinPopup] = useState<{ amount: number } | null>(null);
 
-  const generatePeriod = useCallback((counter: number) => {
-    const now = new Date();
-    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
-    return `${dateStr}${String(counter).padStart(4, '0')}`;
+  // Global synchronized period derived purely from server clock (Date.now()).
+  // Every client sees the same period + timeLeft. Rounds auto-loop forever.
+  const computeRound = useCallback((dur: number) => {
+    const now = Date.now();
+    const roundIndex = Math.floor(now / (dur * 1000));
+    const roundStartMs = roundIndex * dur * 1000;
+    const elapsed = Math.floor((now - roundStartMs) / 1000);
+    const remaining = Math.max(1, dur - elapsed);
+    const startDate = new Date(roundStartMs);
+    const dateStr = `${startDate.getUTCFullYear()}${String(startDate.getUTCMonth() + 1).padStart(2, '0')}${String(startDate.getUTCDate()).padStart(2, '0')}`;
+    const periodStr = `${dateStr}${dur === 30 ? '30' : '60'}${roundIndex}`;
+    return { periodStr, remaining, roundIndex };
   }, []);
-
-  // Load initial game state from Firestore
-  useEffect(() => {
-    const init = async () => {
-      const state = await getGameState();
-      const counter = (state.periodCounter || 0) + 1;
-      setPeriodCounter(counter);
-      const p = generatePeriod(counter);
-      setPeriod(p);
-      periodRef.current = p;
-    };
-    init();
-  }, [generatePeriod]);
 
   // Real-time game history listener
   useEffect(() => {
-    const unsub = onGameResults(100, (results) => {
+    const unsub = onGameResults(10, (results) => {
       setHistory(results.map(r => ({
         ...r,
         timestamp: r.createdAt?.toMillis?.() || r.timestamp || Date.now(),
@@ -114,7 +107,6 @@ const GamePage = () => {
       const normalized = bets.map(b => ({ ...b, result: b.result || null }));
       setMyBets(normalized);
 
-      // Skip popup on the very first snapshot (avoid popping for old wins on load)
       if (!initialBetsLoadedRef.current) {
         normalized.forEach(b => { if (b.id && b.result === 'win') seenWinIdsRef.current.add(b.id); });
         initialBetsLoadedRef.current = true;
@@ -137,19 +129,16 @@ const GamePage = () => {
   }, [firebaseUser, playWin]);
 
   // Hybrid result logic
-  const calculateResult = useCallback(async (): Promise<number> => {
-    // Priority 1: Manual override from admin settings
+  const calculateResult = useCallback(async (forPeriod: string): Promise<number> => {
     const adminSettings = await getAdminSettings();
     if (adminSettings.manualResult !== undefined && adminSettings.manualResult !== null && adminSettings.manualResult !== '') {
       const result = parseInt(adminSettings.manualResult);
-      // Clear it after use
       const { updateAdminSettings } = await import('@/lib/firebaseService');
       await updateAdminSettings({ manualResult: null });
       return result;
     }
 
-    // Priority 2: Auto-profit
-    const periodBets = await getBetsByPeriod(periodRef.current);
+    const periodBets = await getBetsByPeriod(forPeriod);
     const autoProfit = adminSettings.autoProfit === true;
 
     if (autoProfit && periodBets.length > 0) {
@@ -177,27 +166,27 @@ const GamePage = () => {
       return bestNumber;
     }
 
-    // Priority 3: Pure random
     return Math.floor(Math.random() * 10);
   }, []);
 
-  const processResult = useCallback(async () => {
-    const resultNumber = await calculateResult();
-    const currentPeriod = periodRef.current;
+  const processResult = useCallback(async (endedPeriod: string) => {
+    if (processedPeriodsRef.current.has(endedPeriod)) return;
+    processedPeriodsRef.current.add(endedPeriod);
 
+    const resultNumber = await calculateResult(endedPeriod);
     const gameResult: GameResult = {
-      period: currentPeriod,
+      period: endedPeriod,
       number: resultNumber,
       color: getColor(resultNumber),
       size: getSize(resultNumber),
       timestamp: Date.now(),
     };
 
-    // Save to Firestore
-    await addGameResult(gameResult);
+    // addGameResult uses deterministic id + transaction => only one client wins the write
+    const wrote = await addGameResult(gameResult);
+    if (wrote === false) return; // another client already finalized this period
 
-    // Process bets for this period
-    const periodBets = await getBetsByPeriod(currentPeriod);
+    const periodBets = await getBetsByPeriod(endedPeriod);
     for (const bet of periodBets) {
       let won = false;
       if (bet.type === 'color' && bet.value === gameResult.color) won = true;
@@ -213,39 +202,40 @@ const GamePage = () => {
         await updateUserBalance(bet.userId, payout);
       }
     }
+  }, [calculateResult]);
 
-    // Increment period
-    const nextCounter = periodCounter + 1;
-    await updateGameState({ periodCounter: nextCounter });
-    setPeriodCounter(nextCounter);
-    const newPeriod = generatePeriod(nextCounter);
-    setPeriod(newPeriod);
-    periodRef.current = newPeriod;
-
-    setSelectedBet(null);
-    setIsBettingOpen(true);
-  }, [periodCounter, generatePeriod, calculateResult]);
-
+  // Global synchronized timer loop. Ticks every 250ms, derives state from clock.
   useEffect(() => {
-    const interval = setInterval(() => {
-      setTimeLeft(prev => {
-        if (prev <= 1) {
+    let lastSecond = -1;
+    let lastPeriod = '';
+    const tick = () => {
+      const { periodStr, remaining } = computeRound(duration);
+
+      if (periodStr !== lastPeriod) {
+        // New round started
+        if (lastPeriod) {
+          // Finalize previous period (race-safe via deterministic doc id)
           playResult();
-          processResult();
-          return duration;
+          processResult(lastPeriod);
         }
-        if (prev <= 5) playTick();
-        if (prev === 6) setIsBettingOpen(false);
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [duration, processResult]);
+        lastPeriod = periodStr;
+        setPeriod(periodStr);
+        periodRef.current = periodStr;
+        setSelectedBet(null);
+        setIsBettingOpen(true);
+      }
 
-  useEffect(() => {
-    setTimeLeft(duration);
-    setIsBettingOpen(true);
-  }, [mode, duration]);
+      if (remaining !== lastSecond) {
+        lastSecond = remaining;
+        setTimeLeft(remaining);
+        if (remaining <= 5 && remaining > 0) playTick();
+        if (remaining <= 5) setIsBettingOpen(false);
+      }
+    };
+    tick();
+    const interval = setInterval(tick, 250);
+    return () => clearInterval(interval);
+  }, [duration, computeRound, processResult, playTick, playResult]);
 
   const placeBet = async () => {
     if (!selectedBet || !user || !firebaseUser) return;
