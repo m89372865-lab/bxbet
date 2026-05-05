@@ -24,6 +24,7 @@ import {
 export const createUserProfile = async (uid: string, data: {
   phone: string;
   balance: number;
+  turnoverRequired?: number;
   inviteCode: string;
   referredBy: string;
   isBlocked: boolean;
