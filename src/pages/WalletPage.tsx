@@ -139,13 +139,20 @@ const WalletPage = () => {
 
   return (
     <div className="pb-20 px-4 pt-4 max-w-lg mx-auto">
-      <div className="gradient-gold rounded-xl p-5 mb-6 text-center">
+      <div className="gradient-gold rounded-xl p-5 mb-3 text-center">
         <Wallet className="h-8 w-8 mx-auto mb-2 text-primary-foreground" />
         <p className="text-xs text-primary-foreground/70">Available Balance</p>
         <p className="font-display text-3xl font-bold text-primary-foreground">৳{user?.balance?.toFixed(2) || '0.00'}</p>
         <button onClick={() => navigate('/transactions')} className="mt-2 flex items-center gap-1 mx-auto text-xs text-primary-foreground/80 hover:text-primary-foreground">
           <Clock className="h-3 w-3" /> Transaction History
         </button>
+      </div>
+      <div className="bg-surface-2 rounded-lg px-4 py-2 mb-4 flex items-center justify-between text-xs">
+        <span className="text-muted-foreground">Turnover Left</span>
+        <span className={`font-display font-bold ${(user?.turnoverRequired || 0) > 0 ? 'text-neon-red' : 'text-neon-green'}`}>
+          ৳{(user?.turnoverRequired || 0).toFixed(2)}
+          {(user?.turnoverRequired || 0) > 0 ? ' • Withdraw locked' : ' • Withdraw unlocked'}
+        </span>
       </div>
 
       <div className="flex gap-2 mb-4">
