@@ -102,6 +102,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(prev => prev ? {
           ...prev,
           balance: profile.balance || 0,
+          turnoverRequired: profile.turnoverRequired || 0,
           isBlocked: profile.isBlocked || false,
         } : null);
       }
