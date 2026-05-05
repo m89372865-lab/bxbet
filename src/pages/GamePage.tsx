@@ -12,8 +12,6 @@ import {
   placeBet as fbPlaceBet,
   getBetsByPeriod,
   updateBet,
-  getGameState,
-  updateGameState,
   onUserBets,
   getAdminSettings,
 } from '@/lib/firebaseService';
