@@ -179,7 +179,7 @@ export const onUserBets = (uid: string, callback: (bets: any[]) => void) => {
     collection(db, 'bets'),
     where('userId', '==', uid),
     orderBy('createdAt', 'desc'),
-    limit(20)
+    limit(10)
   );
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
