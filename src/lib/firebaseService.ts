@@ -137,10 +137,27 @@ export const onGameResults = (maxResults: number, callback: (results: any[]) => 
 
 // ==================== BETS ====================
 export const placeBet = async (bet: any) => {
-  return await addDoc(collection(db, 'bets'), {
+  const ref = await addDoc(collection(db, 'bets'), {
     ...bet,
     createdAt: Timestamp.now(),
   });
+  // FIFO: keep only latest 10 bets per user in Firestore
+  if (bet.userId) {
+    try {
+      const userBetsSnap = await getDocs(query(
+        collection(db, 'bets'),
+        where('userId', '==', bet.userId),
+        orderBy('createdAt', 'desc'),
+      ));
+      const toDelete = userBetsSnap.docs.slice(10);
+      if (toDelete.length) {
+        const batch = writeBatch(db);
+        toDelete.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+      }
+    } catch (err) { console.warn('user bets cleanup failed', err); }
+  }
+  return ref;
 };
 
 export const getBetsByPeriod = async (period: string): Promise<any[]> => {
