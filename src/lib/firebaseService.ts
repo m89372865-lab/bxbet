@@ -24,6 +24,7 @@ import {
 export const createUserProfile = async (uid: string, data: {
   phone: string;
   balance: number;
+  turnoverRequired?: number;
   inviteCode: string;
   referredBy: string;
   isBlocked: boolean;
@@ -45,6 +46,26 @@ export const updateUserProfile = async (uid: string, data: Record<string, any>) 
 
 export const updateUserBalance = async (uid: string, amount: number) => {
   await updateDoc(doc(db, 'users', uid), { balance: increment(amount) });
+};
+
+// Credit deposit: balance += amount AND turnoverRequired += amount
+export const creditDeposit = async (uid: string, amount: number) => {
+  await updateDoc(doc(db, 'users', uid), {
+    balance: increment(amount),
+    turnoverRequired: increment(amount),
+  });
+};
+
+// Reduce turnover requirement on each bet (clamped at 0). Atomic via transaction.
+export const reduceTurnover = async (uid: string, betAmount: number) => {
+  const ref = doc(db, 'users', uid);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) return;
+    const current = Number(snap.data().turnoverRequired || 0);
+    const next = Math.max(0, current - betAmount);
+    tx.update(ref, { turnoverRequired: next });
+  });
 };
 
 export const getAllUsers = async () => {

@@ -21,6 +21,7 @@ interface User {
   id: string;
   phone: string;
   balance: number;
+  turnoverRequired: number;
   inviteCode: string;
   referredBy?: string;
   isBlocked: boolean;
@@ -70,6 +71,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               id: profile.id,
               phone: profile.phone || '',
               balance: profile.balance || 0,
+              turnoverRequired: profile.turnoverRequired || 0,
               inviteCode: profile.inviteCode || '',
               referredBy: profile.referredBy,
               isBlocked: profile.isBlocked || false,
@@ -100,6 +102,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setUser(prev => prev ? {
           ...prev,
           balance: profile.balance || 0,
+          turnoverRequired: profile.turnoverRequired || 0,
           isBlocked: profile.isBlocked || false,
         } : null);
       }
@@ -129,6 +132,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       await createUserProfile(cred.user.uid, {
         phone,
         balance: 0,
+        turnoverRequired: 0,
         inviteCode: generateInviteCode(),
         referredBy: inviteCode,
         isBlocked: false,
@@ -149,6 +153,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         await createUserProfile(cred.user.uid, {
           phone: cred.user.email || '',
           balance: 0,
+        turnoverRequired: 0,
           inviteCode: generateInviteCode(),
           referredBy: '',
           isBlocked: false,

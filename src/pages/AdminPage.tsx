@@ -13,6 +13,7 @@ import {
   onAllUsers,
   updateUserProfile,
   updateUserBalance,
+  creditDeposit,
   onPendingTransactions,
   updateTransaction,
   onPaymentSettings,
@@ -190,7 +191,8 @@ const AdminPage = () => {
   const handleApprove = async (id: string, type: string, txn: any) => {
     await updateTransaction(id, { status: 'approved' });
     if (type === 'recharge' && txn.userId) {
-      await updateUserBalance(txn.userId, txn.amount);
+      // Credit balance AND add equal amount to turnover requirement
+      await creditDeposit(txn.userId, txn.amount);
     }
     toast.success(type === 'recharge' ? 'Deposit approved & balance credited!' : 'Withdrawal approved!');
   };
