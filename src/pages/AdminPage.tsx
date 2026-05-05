@@ -13,6 +13,7 @@ import {
   onAllUsers,
   updateUserProfile,
   updateUserBalance,
+  creditDeposit,
   onPendingTransactions,
   updateTransaction,
   onPaymentSettings,
