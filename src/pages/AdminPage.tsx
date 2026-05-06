@@ -188,19 +188,35 @@ const AdminPage = () => {
   const pendingDeposits = pendingTxns.filter(t => t.type === 'recharge');
   const pendingWithdrawals = pendingTxns.filter(t => t.type === 'withdraw');
 
-  const handleApprove = async (id: string, type: string, txn: any) => {
-    await updateTransaction(id, { status: 'approved' });
-    if (type === 'recharge' && txn.userId) {
-      // Credit balance AND add equal amount to turnover requirement
-      await creditDeposit(txn.userId, txn.amount);
+  const [processingIds, setProcessingIds] = useState<Set<string>>(new Set());
+
+  const withProcessing = async (id: string, fn: () => Promise<void>) => {
+    if (processingIds.has(id)) return;
+    setProcessingIds(prev => { const n = new Set(prev); n.add(id); return n; });
+    try { await fn(); } finally {
+      setProcessingIds(prev => { const n = new Set(prev); n.delete(id); return n; });
     }
-    toast.success(type === 'recharge' ? 'Deposit approved & balance credited!' : 'Withdrawal approved!');
   };
 
-  const handleReject = async (id: string) => {
-    await updateTransaction(id, { status: 'rejected' });
+  const handleApprove = (id: string, type: string) => withProcessing(id, async () => {
+    const res = await approveTransactionAtomic(id);
+    if (!res.ok) {
+      if (res.reason === 'ALREADY_PROCESSED') toast.info('Already processed');
+      else toast.error(`Approval failed: ${res.reason || 'unknown'}`);
+      return;
+    }
+    toast.success(type === 'recharge' ? 'Deposit approved & balance credited!' : 'Withdrawal approved!');
+  });
+
+  const handleReject = (id: string) => withProcessing(id, async () => {
+    const res = await rejectTransactionAtomic(id);
+    if (!res.ok) {
+      if (res.reason === 'ALREADY_PROCESSED') toast.info('Already processed');
+      else toast.error(`Reject failed: ${res.reason || 'unknown'}`);
+      return;
+    }
     toast.success('Rejected');
-  };
+  });
 
   const handleBlockToggle = async (userId: string, currentBlocked: boolean) => {
     await updateUserProfile(userId, { isBlocked: !currentBlocked });
