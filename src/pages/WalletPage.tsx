@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy, Clock, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
-import { createTransaction, onPaymentSettings } from '@/lib/firebaseService';
+import { createDepositRequestAtomic, requestWithdrawalAtomic, onPaymentSettings } from '@/lib/firebaseService';
 
 type Tab = 'recharge' | 'withdraw';
 type PaymentMethod = 'bkash' | 'nagad' | 'rocket';
