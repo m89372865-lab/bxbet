@@ -71,7 +71,8 @@ const GamePage = () => {
 
   const { playTick, playResult, playWin } = useSoundEffects();
   const duration = mode === '30s' ? 30 : 60;
-  const [winPopup, setWinPopup] = useState<{ amount: number } | null>(null);
+  const [winPopup, setWinPopup] = useState<{ amount: number; period: string; type: BetType; value: string; betId: string } | null>(null);
+  const winTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Global synchronized period derived purely from server clock (Date.now()).
   // Every client sees the same period + timeLeft. Rounds auto-loop forever.
@@ -117,9 +118,13 @@ const GamePage = () => {
         if (b.id && b.result === 'win' && !seenWinIdsRef.current.has(b.id)) {
           seenWinIdsRef.current.add(b.id);
           const amount = b.payout || 0;
-          setWinPopup({ amount });
+          setWinPopup({ amount, period: b.period, type: b.type, value: b.value, betId: b.id });
           playWin();
-          setTimeout(() => setWinPopup(null), 2500);
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            try { navigator.vibrate?.([80, 40, 120]); } catch {}
+          }
+          if (winTimerRef.current) clearTimeout(winTimerRef.current);
+          winTimerRef.current = setTimeout(() => setWinPopup(null), 4000);
         } else if (b.id && b.result === 'lose') {
           seenWinIdsRef.current.add(b.id);
         }
@@ -403,11 +408,48 @@ const GamePage = () => {
         </div>
       )}
       {winPopup && (
-        <div className="fixed inset-0 z-[120] flex items-center justify-center pointer-events-none px-6">
-          <div className="bg-surface-2 border-2 border-gold rounded-2xl px-6 py-5 text-center glow-gold animate-slide-up max-w-xs w-full pointer-events-auto">
-            <p className="text-3xl mb-1">🎉</p>
-            <p className="font-display text-base font-bold gradient-gold-text">Congratulations!</p>
-            <p className="text-sm text-foreground mt-1">You won <span className="font-display font-bold text-gold">৳{winPopup.amount}</span></p>
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center px-6 bg-black/60 backdrop-blur-sm animate-fade-in"
+          onClick={() => { if (winTimerRef.current) clearTimeout(winTimerRef.current); setWinPopup(null); }}
+        >
+          {/* Coin shower */}
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            {Array.from({ length: 14 }).map((_, i) => (
+              <span
+                key={i}
+                className="absolute text-2xl animate-slide-up"
+                style={{
+                  left: `${(i * 7 + 5) % 95}%`,
+                  top: `-10%`,
+                  animation: `slide-up 1.6s ease-in ${(i % 7) * 0.15}s infinite`,
+                }}
+              >🪙</span>
+            ))}
+          </div>
+          <div
+            className="relative bg-surface-2 border-2 border-gold rounded-2xl px-6 py-6 text-center glow-gold animate-scale-in max-w-xs w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              aria-label="Close"
+              onClick={() => { if (winTimerRef.current) clearTimeout(winTimerRef.current); setWinPopup(null); }}
+              className="absolute top-2 right-3 text-muted-foreground hover:text-foreground text-lg"
+            >×</button>
+            <p className="text-4xl mb-2">🎉</p>
+            <p className="font-display text-lg font-bold gradient-gold-text">Congratulations! You Win 🎉</p>
+            <p className="text-2xl font-display font-bold text-gold mt-2">৳{winPopup.amount}</p>
+            <div className="mt-4 space-y-1 text-xs text-muted-foreground text-left bg-surface-3 rounded-lg p-3">
+              <div className="flex justify-between"><span>Period</span><span className="text-foreground font-semibold">{winPopup.period.slice(-8)}</span></div>
+              <div className="flex justify-between"><span>Bet Type</span><span className="text-foreground font-semibold capitalize">{winPopup.type}</span></div>
+              <div className="flex justify-between"><span>Bet On</span><span className="text-foreground font-semibold capitalize">{winPopup.value}</span></div>
+              <div className="flex justify-between"><span>Bet ID</span><span className="text-foreground font-semibold">{winPopup.betId.slice(-8)}</span></div>
+              <div className="flex justify-between"><span>New Balance</span><span className="text-gold font-semibold">৳{user?.balance?.toFixed(2) || '0.00'}</span></div>
+            </div>
+            <Button
+              variant="gold"
+              className="w-full mt-4"
+              onClick={() => { if (winTimerRef.current) clearTimeout(winTimerRef.current); setWinPopup(null); }}
+            >Awesome!</Button>
           </div>
         </div>
       )}
