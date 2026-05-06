@@ -9,7 +9,7 @@ import { useSoundEffects } from '@/hooks/useSoundEffects';
 import {
   addGameResult,
   onGameResults,
-  placeBet as fbPlaceBet,
+  placeBetAtomic,
   getBetsByPeriod,
   updateBet,
   onUserBets,
