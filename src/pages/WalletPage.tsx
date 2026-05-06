@@ -321,7 +321,7 @@ const WalletPage = () => {
           </div>
           <Input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Enter amount (৳100 - ৳20,000)" className="bg-surface-2 border-border" />
           <Input value={walletNumber} onChange={e => setWalletNumber(e.target.value)} placeholder={`Your ${method} number`} className="bg-surface-2 border-border" />
-          <Button variant="gold" className="w-full h-12" onClick={handleWithdraw}>Request Withdrawal</Button>
+          <Button variant="gold" className="w-full h-12" onClick={handleWithdraw} disabled={submittingWithdraw}>{submittingWithdraw ? 'Submitting...' : 'Request Withdrawal'}</Button>
         </div>
       )}
     </div>
