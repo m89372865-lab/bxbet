@@ -292,8 +292,8 @@ const WalletPage = () => {
                   </div>
                 )}
                 <Input value={trxId} onChange={e => setTrxId(e.target.value)} placeholder="Enter Transaction ID (TrxID)" className="bg-surface-3 border-border" />
-                <Button variant="gold" className="w-full h-12" onClick={handleSubmitDeposit} disabled={activeNumbers.length === 0}>
-                  Submit Deposit
+                <Button variant="gold" className="w-full h-12" onClick={handleSubmitDeposit} disabled={activeNumbers.length === 0 || submittingDeposit}>
+                  {submittingDeposit ? 'Submitting...' : 'Submit Deposit'}
                 </Button>
               </div>
             </div>
