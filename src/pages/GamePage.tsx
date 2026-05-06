@@ -332,7 +332,7 @@ const GamePage = () => {
           </div>
           <div className="flex gap-2">
             <Input value={betAmount} onChange={e => setBetAmount(e.target.value)} className="bg-surface-3 border-border" placeholder="Amount" />
-            <Button variant="gold" onClick={placeBet} className="px-6">Confirm</Button>
+            <Button variant="gold" onClick={placeBet} disabled={isPlacingBet} className="px-6">{isPlacingBet ? '...' : 'Confirm'}</Button>
           </div>
         </div>
       )}
