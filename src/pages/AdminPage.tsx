@@ -334,8 +334,8 @@ const AdminPage = () => {
                     <p className="text-xs text-muted-foreground">{t.method}</p>
                   </div>
                   <div className="flex gap-1">
-                    <button onClick={() => handleApprove(t.id, 'withdraw', t)} className="p-1 bg-neon-green/20 rounded"><Check className="h-4 w-4 text-neon-green" /></button>
-                    <button onClick={() => handleReject(t.id)} className="p-1 bg-neon-red/20 rounded"><X className="h-4 w-4 text-neon-red" /></button>
+                    <button disabled={processingIds.has(t.id)} onClick={() => handleApprove(t.id, 'withdraw')} className="p-1 bg-neon-green/20 rounded disabled:opacity-50"><Check className="h-4 w-4 text-neon-green" /></button>
+                    <button disabled={processingIds.has(t.id)} onClick={() => handleReject(t.id)} className="p-1 bg-neon-red/20 rounded disabled:opacity-50"><X className="h-4 w-4 text-neon-red" /></button>
                   </div>
                 </div>
               ))
