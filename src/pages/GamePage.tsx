@@ -71,7 +71,8 @@ const GamePage = () => {
 
   const { playTick, playResult, playWin } = useSoundEffects();
   const duration = mode === '30s' ? 30 : 60;
-  const [winPopup, setWinPopup] = useState<{ amount: number } | null>(null);
+  const [winPopup, setWinPopup] = useState<{ amount: number; period: string; type: BetType; value: string; betId: string } | null>(null);
+  const winTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Global synchronized period derived purely from server clock (Date.now()).
   // Every client sees the same period + timeLeft. Rounds auto-loop forever.
