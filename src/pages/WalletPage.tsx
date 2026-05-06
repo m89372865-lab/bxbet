@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy, Clock, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
-import { createTransaction, onPaymentSettings } from '@/lib/firebaseService';
+import { createDepositRequestAtomic, requestWithdrawalAtomic, onPaymentSettings } from '@/lib/firebaseService';
 
 type Tab = 'recharge' | 'withdraw';
 type PaymentMethod = 'bkash' | 'nagad' | 'rocket';
@@ -86,32 +86,49 @@ const WalletPage = () => {
     setStep('pay');
   };
 
+  const [submittingDeposit, setSubmittingDeposit] = useState(false);
+  const [submittingWithdraw, setSubmittingWithdraw] = useState(false);
+  const depositReqIdRef = useState(() => ({ current: '' as string }))[0];
+  const withdrawReqIdRef = useState(() => ({ current: '' as string }))[0];
+
   const handleSubmitDeposit = async () => {
+    if (submittingDeposit) return;
     const amt = parseInt(amount);
     if (!trxId.trim()) { toast.error('Enter Transaction ID'); return; }
     if (!firebaseUser?.uid) { toast.error('Please log in again'); return; }
     if (!selectedPayNum) { toast.error('No payment number selected'); return; }
-
+    setSubmittingDeposit(true);
     try {
-      await createTransaction({
-        type: 'recharge',
-        amount: amt,
-        method,
-        status: 'pending',
-        trxId: trxId.trim(),
+      if (!depositReqIdRef.current) {
+        depositReqIdRef.current = (crypto as any).randomUUID ? crypto.randomUUID() : `${firebaseUser.uid}-${Date.now()}`;
+      }
+      const res = await createDepositRequestAtomic({
         userId: firebaseUser.uid,
         userPhone: user?.phone,
+        amount: amt,
+        method,
+        trxId: trxId.trim(),
         payToNumber: selectedPayNum,
+        requestId: depositReqIdRef.current,
       });
+      if (!res.ok) {
+        if (res.reason === 'DUPLICATE') toast.info('Request already submitted');
+        else toast.error('Failed to submit. Please try again.');
+        return;
+      }
       toast.success('Deposit request submitted! Awaiting approval.');
+      depositReqIdRef.current = '';
       resetDeposit();
     } catch (err) {
       console.error('[Wallet] Failed to submit deposit:', err);
       toast.error('Failed to submit. Please try again.');
+    } finally {
+      setSubmittingDeposit(false);
     }
   };
 
   const handleWithdraw = async () => {
+    if (submittingWithdraw) return;
     const amt = parseInt(amount);
     if (isNaN(amt) || amt < 100 || amt > 20000) { toast.error('Amount: ৳100 - ৳20,000'); return; }
     if (!user || user.balance < amt) { toast.error('Insufficient balance'); return; }
@@ -120,18 +137,34 @@ const WalletPage = () => {
       return;
     }
     if (!walletNumber.trim()) { toast.error('Enter wallet number'); return; }
+    if (!firebaseUser?.uid) { toast.error('Please log in again'); return; }
 
-    await createTransaction({
-      type: 'withdraw',
-      amount: amt,
-      method,
-      status: 'pending',
-      walletNumber,
-      userId: firebaseUser?.uid,
-      userPhone: user?.phone,
-    });
-    toast.success('Withdrawal request submitted!');
-    setAmount(''); setWalletNumber('');
+    setSubmittingWithdraw(true);
+    try {
+      if (!withdrawReqIdRef.current) {
+        withdrawReqIdRef.current = (crypto as any).randomUUID ? crypto.randomUUID() : `${firebaseUser.uid}-${Date.now()}`;
+      }
+      const res = await requestWithdrawalAtomic({
+        userId: firebaseUser.uid,
+        userPhone: user?.phone,
+        amount: amt,
+        method,
+        walletNumber: walletNumber.trim(),
+        requestId: withdrawReqIdRef.current,
+      });
+      if (!res.ok) {
+        if (res.reason === 'DUPLICATE') toast.info('Request already submitted');
+        else if (res.reason === 'TURNOVER_LOCKED') toast.error('Withdrawal locked by turnover');
+        else if (res.reason === 'INSUFFICIENT_BALANCE') toast.error('Insufficient balance');
+        else toast.error('Failed to submit. Please try again.');
+        return;
+      }
+      toast.success('Withdrawal request submitted!');
+      withdrawReqIdRef.current = '';
+      setAmount(''); setWalletNumber('');
+    } finally {
+      setSubmittingWithdraw(false);
+    }
   };
 
   const methodIcons: Record<PaymentMethod, string> = { bkash: '🟪', nagad: '🟧', rocket: '🟣' };
@@ -259,8 +292,8 @@ const WalletPage = () => {
                   </div>
                 )}
                 <Input value={trxId} onChange={e => setTrxId(e.target.value)} placeholder="Enter Transaction ID (TrxID)" className="bg-surface-3 border-border" />
-                <Button variant="gold" className="w-full h-12" onClick={handleSubmitDeposit} disabled={activeNumbers.length === 0}>
-                  Submit Deposit
+                <Button variant="gold" className="w-full h-12" onClick={handleSubmitDeposit} disabled={activeNumbers.length === 0 || submittingDeposit}>
+                  {submittingDeposit ? 'Submitting...' : 'Submit Deposit'}
                 </Button>
               </div>
             </div>
@@ -288,7 +321,7 @@ const WalletPage = () => {
           </div>
           <Input value={amount} onChange={e => setAmount(e.target.value)} placeholder="Enter amount (৳100 - ৳20,000)" className="bg-surface-2 border-border" />
           <Input value={walletNumber} onChange={e => setWalletNumber(e.target.value)} placeholder={`Your ${method} number`} className="bg-surface-2 border-border" />
-          <Button variant="gold" className="w-full h-12" onClick={handleWithdraw}>Request Withdrawal</Button>
+          <Button variant="gold" className="w-full h-12" onClick={handleWithdraw} disabled={submittingWithdraw}>{submittingWithdraw ? 'Submitting...' : 'Request Withdrawal'}</Button>
         </div>
       )}
     </div>

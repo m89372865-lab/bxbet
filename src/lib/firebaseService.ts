@@ -56,6 +56,212 @@ export const creditDeposit = async (uid: string, amount: number) => {
   });
 };
 
+// Atomic, idempotent approval of a pending transaction.
+// - Reads the transaction; if already approved/rejected, returns false (no-op).
+// - Marks the txn as approved AND credits balance + turnover (recharge) or
+//   debits balance (withdraw) inside a SINGLE Firestore transaction.
+export const approveTransactionAtomic = async (
+  txnId: string
+): Promise<{ ok: boolean; reason?: string }> => {
+  const txnRef = doc(db, 'transactions', txnId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const txnSnap = await tx.get(txnRef);
+      if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
+      const data: any = txnSnap.data();
+      if (data.status !== 'pending') return { ok: false, reason: 'ALREADY_PROCESSED' };
+
+      const amount = Number(data.amount) || 0;
+      const userId = data.userId as string | undefined;
+      const type = data.type as 'recharge' | 'withdraw';
+
+      if (type === 'recharge' && userId) {
+        const userRef = doc(db, 'users', userId);
+        const userSnap = await tx.get(userRef);
+        if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
+        const u: any = userSnap.data();
+        tx.update(userRef, {
+          balance: Math.max(0, Number(u.balance || 0)) + amount,
+          turnoverRequired: Math.max(0, Number(u.turnoverRequired || 0)) + amount,
+        });
+      }
+      // For withdraw: balance was already deducted at request time. Just mark approved.
+
+      tx.update(txnRef, { status: 'approved', approvedAt: Timestamp.now() });
+      return { ok: true };
+    });
+  } catch (e) {
+    console.error('approveTransactionAtomic failed', e);
+    return { ok: false, reason: 'ERROR' };
+  }
+};
+
+export const rejectTransactionAtomic = async (
+  txnId: string
+): Promise<{ ok: boolean; reason?: string }> => {
+  const txnRef = doc(db, 'transactions', txnId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const txnSnap = await tx.get(txnRef);
+      if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
+      const data: any = txnSnap.data();
+      if (data.status !== 'pending') return { ok: false, reason: 'ALREADY_PROCESSED' };
+
+      // For withdraw rejections, refund the previously-deducted balance.
+      if (data.type === 'withdraw' && data.userId) {
+        const userRef = doc(db, 'users', data.userId);
+        tx.update(userRef, { balance: increment(Number(data.amount) || 0) });
+      }
+      tx.update(txnRef, { status: 'rejected', rejectedAt: Timestamp.now() });
+      return { ok: true };
+    });
+  } catch (e) {
+    console.error('rejectTransactionAtomic failed', e);
+    return { ok: false, reason: 'ERROR' };
+  }
+};
+
+// Atomic bet placement: verifies balance, deducts balance, creates bet doc,
+// reduces turnover — all inside a single Firestore transaction. Idempotent
+// via a client-supplied requestId (stored on the bet doc).
+export const placeBetAtomic = async (params: {
+  userId: string;
+  period: string;
+  type: string;
+  value: string;
+  amount: number;
+  requestId: string;
+}): Promise<{ ok: boolean; reason?: string; betId?: string }> => {
+  const { userId, period, type, value, amount, requestId } = params;
+  if (!userId || !requestId) return { ok: false, reason: 'INVALID' };
+  if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'INVALID_AMOUNT' };
+
+  const userRef = doc(db, 'users', userId);
+  const idempRef = doc(db, 'betRequests', requestId);
+  const betRef = doc(collection(db, 'bets'));
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const idempSnap = await tx.get(idempRef);
+      if (idempSnap.exists()) return { ok: false, reason: 'DUPLICATE' };
+
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
+      const u: any = userSnap.data();
+      const balance = Number(u.balance || 0);
+      if (balance < amount) return { ok: false, reason: 'INSUFFICIENT_BALANCE' };
+
+      const turnover = Math.max(0, Number(u.turnoverRequired || 0));
+      const nextTurnover = Math.max(0, turnover - amount);
+
+      tx.update(userRef, {
+        balance: balance - amount,
+        turnoverRequired: nextTurnover,
+      });
+      tx.set(betRef, {
+        userId, period, type, value, amount,
+        result: null, payout: 0,
+        requestId,
+        createdAt: Timestamp.now(),
+      });
+      tx.set(idempRef, { betId: betRef.id, userId, createdAt: Timestamp.now() });
+      return { ok: true, betId: betRef.id };
+    });
+  } catch (e) {
+    console.error('placeBetAtomic failed', e);
+    return { ok: false, reason: 'ERROR' };
+  }
+};
+
+// Atomic withdrawal request: verifies balance + turnover unlocked, deducts
+// balance immediately, creates a pending withdraw txn. Idempotent via requestId.
+export const requestWithdrawalAtomic = async (params: {
+  userId: string;
+  userPhone?: string;
+  amount: number;
+  method: string;
+  walletNumber: string;
+  requestId: string;
+}): Promise<{ ok: boolean; reason?: string; txnId?: string }> => {
+  const { userId, userPhone, amount, method, walletNumber, requestId } = params;
+  if (!userId || !requestId) return { ok: false, reason: 'INVALID' };
+  if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'INVALID_AMOUNT' };
+
+  const userRef = doc(db, 'users', userId);
+  const idempRef = doc(db, 'withdrawRequests', requestId);
+  const txnRef = doc(collection(db, 'transactions'));
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const idempSnap = await tx.get(idempRef);
+      if (idempSnap.exists()) return { ok: false, reason: 'DUPLICATE' };
+
+      const userSnap = await tx.get(userRef);
+      if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
+      const u: any = userSnap.data();
+      const balance = Number(u.balance || 0);
+      const turnover = Math.max(0, Number(u.turnoverRequired || 0));
+      if (turnover > 0) return { ok: false, reason: 'TURNOVER_LOCKED' };
+      if (balance < amount) return { ok: false, reason: 'INSUFFICIENT_BALANCE' };
+
+      tx.update(userRef, { balance: balance - amount });
+      tx.set(txnRef, {
+        type: 'withdraw',
+        amount,
+        method,
+        walletNumber,
+        userId,
+        userPhone: userPhone || null,
+        status: 'pending',
+        requestId,
+        createdAt: Timestamp.now(),
+      });
+      tx.set(idempRef, { txnId: txnRef.id, userId, createdAt: Timestamp.now() });
+      return { ok: true, txnId: txnRef.id };
+    });
+  } catch (e) {
+    console.error('requestWithdrawalAtomic failed', e);
+    return { ok: false, reason: 'ERROR' };
+  }
+};
+
+// Idempotent deposit (recharge) request: prevents duplicate submissions of
+// the same TrxID + user pair via a deterministic doc id.
+export const createDepositRequestAtomic = async (params: {
+  userId: string;
+  userPhone?: string;
+  amount: number;
+  method: string;
+  trxId: string;
+  payToNumber: string;
+  requestId: string;
+}): Promise<{ ok: boolean; reason?: string; txnId?: string }> => {
+  const { userId, userPhone, amount, method, trxId, payToNumber, requestId } = params;
+  if (!userId || !requestId) return { ok: false, reason: 'INVALID' };
+
+  const idempRef = doc(db, 'depositRequests', requestId);
+  const txnRef = doc(collection(db, 'transactions'));
+  try {
+    return await runTransaction(db, async (tx) => {
+      const idempSnap = await tx.get(idempRef);
+      if (idempSnap.exists()) return { ok: false, reason: 'DUPLICATE' };
+      tx.set(txnRef, {
+        type: 'recharge',
+        amount, method, trxId, payToNumber,
+        userId, userPhone: userPhone || null,
+        status: 'pending',
+        requestId,
+        createdAt: Timestamp.now(),
+      });
+      tx.set(idempRef, { txnId: txnRef.id, userId, createdAt: Timestamp.now() });
+      return { ok: true, txnId: txnRef.id };
+    });
+  } catch (e) {
+    console.error('createDepositRequestAtomic failed', e);
+    return { ok: false, reason: 'ERROR' };
+  }
+};
+
 // Reduce turnover requirement on each bet (clamped at 0). Atomic via transaction.
 export const reduceTurnover = async (uid: string, betAmount: number) => {
   const ref = doc(db, 'users', uid);

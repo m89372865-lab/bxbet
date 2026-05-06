@@ -9,7 +9,7 @@ import { useSoundEffects } from '@/hooks/useSoundEffects';
 import {
   addGameResult,
   onGameResults,
-  placeBet as fbPlaceBet,
+  placeBetAtomic,
   getBetsByPeriod,
   updateBet,
   onUserBets,
@@ -237,30 +237,37 @@ const GamePage = () => {
     return () => clearInterval(interval);
   }, [duration, computeRound, processResult, playTick, playResult]);
 
+  const [isPlacingBet, setIsPlacingBet] = useState(false);
   const placeBet = async () => {
+    if (isPlacingBet) return;
     if (!selectedBet || !user || !firebaseUser) return;
     if (!isBettingOpen) { toast.error('Betting closed! Wait for next round'); return; }
     const amount = parseInt(betAmount);
     if (isNaN(amount) || amount < 1 || amount > 1000) { toast.error('Bet amount: ৳1 - ৳1,000'); return; }
     if (user.balance < amount) { toast.error('Insufficient balance'); return; }
 
-    updateBalance(-amount);
-    await fbPlaceBet({
-      period,
-      type: selectedBet.type,
-      value: selectedBet.value,
-      amount,
-      userId: firebaseUser.uid,
-      result: null,
-      payout: 0,
-    });
-    // Decrease turnover requirement (clamped to 0). Win or lose — always.
+    setIsPlacingBet(true);
     try {
-      const { reduceTurnover } = await import('@/lib/firebaseService');
-      await reduceTurnover(firebaseUser.uid, amount);
-    } catch (err) { console.warn('reduceTurnover failed', err); }
-    setSelectedBet(null);
-    toast.success(`Bet placed: ${selectedBet.value} - ৳${amount}`);
+      const requestId = (crypto as any).randomUUID ? crypto.randomUUID() : `${firebaseUser.uid}-${Date.now()}-${Math.random()}`;
+      const res = await placeBetAtomic({
+        userId: firebaseUser.uid,
+        period,
+        type: selectedBet.type,
+        value: selectedBet.value,
+        amount,
+        requestId,
+      });
+      if (!res.ok) {
+        if (res.reason === 'INSUFFICIENT_BALANCE') toast.error('Insufficient balance');
+        else if (res.reason === 'DUPLICATE') { /* silently ignore */ }
+        else toast.error('Bet failed. Try again');
+        return;
+      }
+      setSelectedBet(null);
+      toast.success(`Bet placed: ${selectedBet.value} - ৳${amount}`);
+    } finally {
+      setIsPlacingBet(false);
+    }
   };
 
   const displayedHistory = showAllHistory ? history : history.slice(0, 10);
@@ -325,7 +332,7 @@ const GamePage = () => {
           </div>
           <div className="flex gap-2">
             <Input value={betAmount} onChange={e => setBetAmount(e.target.value)} className="bg-surface-3 border-border" placeholder="Amount" />
-            <Button variant="gold" onClick={placeBet} className="px-6">Confirm</Button>
+            <Button variant="gold" onClick={placeBet} disabled={isPlacingBet} className="px-6">{isPlacingBet ? '...' : 'Confirm'}</Button>
           </div>
         </div>
       )}
