@@ -118,9 +118,13 @@ const GamePage = () => {
         if (b.id && b.result === 'win' && !seenWinIdsRef.current.has(b.id)) {
           seenWinIdsRef.current.add(b.id);
           const amount = b.payout || 0;
-          setWinPopup({ amount });
+          setWinPopup({ amount, period: b.period, type: b.type, value: b.value, betId: b.id });
           playWin();
-          setTimeout(() => setWinPopup(null), 2500);
+          if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+            try { navigator.vibrate?.([80, 40, 120]); } catch {}
+          }
+          if (winTimerRef.current) clearTimeout(winTimerRef.current);
+          winTimerRef.current = setTimeout(() => setWinPopup(null), 4000);
         } else if (b.id && b.result === 'lose') {
           seenWinIdsRef.current.add(b.id);
         }
