@@ -76,16 +76,32 @@ const GamePage = () => {
 
   // Global synchronized period derived purely from server clock (Date.now()).
   // Every client sees the same period + timeLeft. Rounds auto-loop forever.
+  // UTC-synchronized period:
+  // 1m  => YYYYMMDD + "10001" + minutes_of_day
+  // 30s => YYYYMMDD + "30001" + half_minutes_of_day
   const computeRound = useCallback((dur: number) => {
     const now = Date.now();
     const roundIndex = Math.floor(now / (dur * 1000));
     const roundStartMs = roundIndex * dur * 1000;
     const elapsed = Math.floor((now - roundStartMs) / 1000);
     const remaining = Math.max(1, dur - elapsed);
-    const startDate = new Date(roundStartMs);
-    const dateStr = `${startDate.getUTCFullYear()}${String(startDate.getUTCMonth() + 1).padStart(2, '0')}${String(startDate.getUTCDate()).padStart(2, '0')}`;
-    const periodStr = `${dateStr}${dur === 30 ? '30' : '60'}${roundIndex}`;
+    const start = new Date(roundStartMs);
+    const dateStr = `${start.getUTCFullYear()}${String(start.getUTCMonth() + 1).padStart(2, '0')}${String(start.getUTCDate()).padStart(2, '0')}`;
+    const secondsOfDay = start.getUTCHours() * 3600 + start.getUTCMinutes() * 60 + start.getUTCSeconds();
+    const slot = dur === 30 ? Math.floor(secondsOfDay / 30) : Math.floor(secondsOfDay / 60);
+    const prefix = dur === 30 ? '30001' : '10001';
+    const periodStr = `${dateStr}${prefix}${slot}`;
     return { periodStr, remaining, roundIndex };
+  }, []);
+
+  // Deterministic pseudo-random number 0-9 from period (same period => same result)
+  const deterministicNumber = useCallback((periodStr: string) => {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < periodStr.length; i++) {
+      h ^= periodStr.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h % 10;
   }, []);
 
   // Real-time game history listener
@@ -171,8 +187,8 @@ const GamePage = () => {
       return bestNumber;
     }
 
-    return Math.floor(Math.random() * 10);
-  }, []);
+    return deterministicNumber(forPeriod);
+  }, [deterministicNumber]);
 
   const processResult = useCallback(async (endedPeriod: string) => {
     if (processedPeriodsRef.current.has(endedPeriod)) return;
