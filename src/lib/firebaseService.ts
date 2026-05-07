@@ -421,15 +421,24 @@ export const updateBet = async (id: string, data: Record<string, any>) => {
 };
 
 export const onUserBets = (uid: string, callback: (bets: any[]) => void) => {
-  const q = query(
-    collection(db, 'bets'),
-    where('userId', '==', uid),
-    orderBy('createdAt', 'desc'),
-    limit(10)
+  // Avoid composite index requirement: filter by userId only, sort/limit client-side.
+  const q = query(collection(db, 'bets'), where('userId', '==', uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+      items.sort((a: any, b: any) => {
+        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+        return tb - ta;
+      });
+      callback(items.slice(0, 10));
+    },
+    (err) => {
+      console.error('onUserBets error:', err);
+      callback([]);
+    }
   );
-  return onSnapshot(q, (snap) => {
-    callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-  });
 };
 
 // ==================== ADMIN SETTINGS ====================
