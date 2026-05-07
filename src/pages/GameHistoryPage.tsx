@@ -16,16 +16,20 @@ const colorDotClass = (color: string) => {
   return 'bg-neon-violet';
 };
 
+type Mode = '30s' | '1m';
+
 const GameHistoryPage = () => {
   const navigate = useNavigate();
   const [history, setHistory] = useState<GameResult[]>([]);
+  const [mode, setMode] = useState<Mode>('1m');
 
   useEffect(() => {
+    setHistory([]);
     const unsub = onGameResults(100, (results) => {
       setHistory(results);
-    });
+    }, mode);
     return () => unsub();
-  }, []);
+  }, [mode]);
 
   return (
     <div className="min-h-screen px-4 pt-4 pb-6 max-w-lg mx-auto">
@@ -33,6 +37,14 @@ const GameHistoryPage = () => {
         <button onClick={() => navigate(-1)} className="text-muted-foreground"><ArrowLeft className="h-5 w-5" /></button>
         <History className="h-5 w-5 text-gold" />
         <h1 className="font-display text-lg font-bold gradient-gold-text">Game History</h1>
+      </div>
+
+      <div className="flex gap-2 mb-4">
+        {(['30s', '1m'] as Mode[]).map(m => (
+          <button key={m} onClick={() => setMode(m)} className={`flex-1 py-2 rounded-lg font-display text-sm font-semibold transition-all ${mode === m ? 'gradient-gold text-primary-foreground' : 'bg-surface-2 text-muted-foreground'}`}>
+            {m === '30s' ? '30 Sec' : '1 Min'}
+          </button>
+        ))}
       </div>
 
       <div className="bg-surface-2 rounded-xl overflow-hidden">
@@ -52,7 +64,7 @@ const GameHistoryPage = () => {
           ))
         )}
       </div>
-      <p className="text-center text-xs text-muted-foreground mt-3">Showing last {history.length} results</p>
+      <p className="text-center text-xs text-muted-foreground mt-3">Showing last {history.length} results ({mode === '30s' ? '30 Sec' : '1 Min'})</p>
     </div>
   );
 };
