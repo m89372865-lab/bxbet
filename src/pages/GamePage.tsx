@@ -191,9 +191,10 @@ const GamePage = () => {
     return deterministicNumber(forPeriod);
   }, [deterministicNumber]);
 
-  const processResult = useCallback(async (endedPeriod: string) => {
-    if (processedPeriodsRef.current.has(endedPeriod)) return;
-    processedPeriodsRef.current.add(endedPeriod);
+  const processResult = useCallback(async (endedPeriod: string, forMode: GameMode) => {
+    const key = `${forMode}:${endedPeriod}`;
+    if (processedPeriodsRef.current.has(key)) return;
+    processedPeriodsRef.current.add(key);
 
     const resultNumber = await calculateResult(endedPeriod);
     const gameResult: GameResult = {
@@ -205,7 +206,7 @@ const GamePage = () => {
     };
 
     // addGameResult uses deterministic id + transaction => only one client wins the write
-    const wrote = await addGameResult(gameResult, mode);
+    const wrote = await addGameResult(gameResult, forMode);
     if (wrote === false) return; // another client already finalized this period
 
     const periodBets = await getBetsByPeriod(endedPeriod);
@@ -224,40 +225,52 @@ const GamePage = () => {
         await updateUserBalance(bet.userId, payout);
       }
     }
-  }, [calculateResult, mode]);
+  }, [calculateResult]);
 
-  // Global synchronized timer loop. Ticks every 250ms, derives state from clock.
+  // ============= DUAL BACKGROUND ENGINE =============
+  // Two independent engines (30s & 1m) run simultaneously regardless of which
+  // tab the user is viewing. They auto-finalize periods + persist history.
+  // Only the active mode drives UI (timer / period / betting open).
   useEffect(() => {
-    let lastSecond = -1;
-    let lastPeriod = '';
-    const tick = () => {
-      const { periodStr, remaining } = computeRound(duration);
+    const state: Record<GameMode, { lastSecond: number; lastPeriod: string }> = {
+      '1m': { lastSecond: -1, lastPeriod: '' },
+      '30s': { lastSecond: -1, lastPeriod: '' },
+    };
 
-      if (periodStr !== lastPeriod) {
-        // New round started
-        if (lastPeriod) {
-          // Finalize previous period (race-safe via deterministic doc id)
-          playResult();
-          processResult(lastPeriod);
+    const runEngine = (engineMode: GameMode) => {
+      const dur = engineMode === '30s' ? 30 : 60;
+      const { periodStr, remaining } = computeRound(dur);
+      const s = state[engineMode];
+
+      if (periodStr !== s.lastPeriod) {
+        if (s.lastPeriod) {
+          if (engineMode === mode) playResult();
+          processResult(s.lastPeriod, engineMode);
         }
-        lastPeriod = periodStr;
-        setPeriod(periodStr);
-        periodRef.current = periodStr;
-        setSelectedBet(null);
-        setIsBettingOpen(true);
+        s.lastPeriod = periodStr;
+        if (engineMode === mode) {
+          setPeriod(periodStr);
+          periodRef.current = periodStr;
+          setSelectedBet(null);
+          setIsBettingOpen(true);
+        }
       }
 
-      if (remaining !== lastSecond) {
-        lastSecond = remaining;
-        setTimeLeft(remaining);
-        if (remaining <= 5 && remaining > 0) playTick();
-        if (remaining <= 5) setIsBettingOpen(false);
+      if (remaining !== s.lastSecond) {
+        s.lastSecond = remaining;
+        if (engineMode === mode) {
+          setTimeLeft(remaining);
+          if (remaining <= 5 && remaining > 0) playTick();
+          if (remaining <= 5) setIsBettingOpen(false);
+        }
       }
     };
+
+    const tick = () => { runEngine('1m'); runEngine('30s'); };
     tick();
     const interval = setInterval(tick, 250);
     return () => clearInterval(interval);
-  }, [duration, computeRound, processResult, playTick, playResult]);
+  }, [mode, computeRound, processResult, playTick, playResult]);
 
   const [isPlacingBet, setIsPlacingBet] = useState(false);
   const placeBet = async () => {
