@@ -104,16 +104,17 @@ const GamePage = () => {
     return h % 10;
   }, []);
 
-  // Real-time game history listener
+  // Real-time game history listener — separate per mode (30s vs 1m)
   useEffect(() => {
+    setHistory([]);
     const unsub = onGameResults(10, (results) => {
       setHistory(results.map(r => ({
         ...r,
         timestamp: r.createdAt?.toMillis?.() || r.timestamp || Date.now(),
       })));
-    });
+    }, mode);
     return () => unsub();
-  }, []);
+  }, [mode]);
 
   // Real-time user bets listener (also triggers win popup + sound)
   const seenWinIdsRef = useRef<Set<string>>(new Set());
