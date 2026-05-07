@@ -313,14 +313,24 @@ export const updateTransaction = async (id: string, data: Record<string, any>) =
 };
 
 export const onPendingTransactions = (callback: (txns: any[]) => void) => {
-  const q = query(
-    collection(db, 'transactions'),
-    where('status', '==', 'pending'),
-    orderBy('createdAt', 'desc')
+  // Avoid composite index requirement: filter by status only, sort client-side.
+  const q = query(collection(db, 'transactions'), where('status', '==', 'pending'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+      items.sort((a: any, b: any) => {
+        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+        return tb - ta;
+      });
+      callback(items);
+    },
+    (err) => {
+      console.error('onPendingTransactions error:', err);
+      callback([]);
+    }
   );
-  return onSnapshot(q, (snap) => {
-    callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-  });
 };
 
 // ==================== GAME RESULTS ====================
