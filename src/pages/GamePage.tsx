@@ -205,7 +205,7 @@ const GamePage = () => {
     };
 
     // addGameResult uses deterministic id + transaction => only one client wins the write
-    const wrote = await addGameResult(gameResult);
+    const wrote = await addGameResult(gameResult, mode);
     if (wrote === false) return; // another client already finalized this period
 
     const periodBets = await getBetsByPeriod(endedPeriod);
