@@ -324,23 +324,28 @@ export const onPendingTransactions = (callback: (txns: any[]) => void) => {
 };
 
 // ==================== GAME RESULTS ====================
-export const addGameResult = async (result: any) => {
+// Separate Firestore collections per mode so 30s and 1m histories never mix.
+const resultsCollectionFor = (mode?: '30s' | '1m') =>
+  mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
+
+export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
+  const collName = resultsCollectionFor(mode);
   // Deterministic doc id from period prevents duplicate writes from multiple clients
   const id = String(result.period);
-  const ref = doc(db, 'gameResults', id);
+  const ref = doc(db, collName, id);
   try {
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (snap.exists()) throw new Error('ALREADY_EXISTS');
-      tx.set(ref, { ...result, createdAt: Timestamp.now() });
+      tx.set(ref, { ...result, mode, createdAt: Timestamp.now() });
     });
   } catch (e: any) {
     if (e?.message === 'ALREADY_EXISTS') return false;
     throw e;
   }
-  // FIFO cleanup: keep only latest 10 results
+  // FIFO cleanup: keep only latest 10 results per mode
   try {
-    const old = await getDocs(query(collection(db, 'gameResults'), orderBy('createdAt', 'desc')));
+    const old = await getDocs(query(collection(db, collName), orderBy('createdAt', 'desc')));
     const toDelete = old.docs.slice(10);
     if (toDelete.length) {
       const batch = writeBatch(db);
@@ -351,9 +356,13 @@ export const addGameResult = async (result: any) => {
   return true;
 };
 
-export const onGameResults = (maxResults: number, callback: (results: any[]) => void) => {
+export const onGameResults = (
+  maxResults: number,
+  callback: (results: any[]) => void,
+  mode: '30s' | '1m' = '1m'
+) => {
   const q = query(
-    collection(db, 'gameResults'),
+    collection(db, resultsCollectionFor(mode)),
     orderBy('createdAt', 'desc'),
     limit(maxResults)
   );
