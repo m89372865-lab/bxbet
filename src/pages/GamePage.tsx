@@ -187,8 +187,8 @@ const GamePage = () => {
       return bestNumber;
     }
 
-    return Math.floor(Math.random() * 10);
-  }, []);
+    return deterministicNumber(forPeriod);
+  }, [deterministicNumber]);
 
   const processResult = useCallback(async (endedPeriod: string) => {
     if (processedPeriodsRef.current.has(endedPeriod)) return;
