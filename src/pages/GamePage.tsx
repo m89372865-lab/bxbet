@@ -224,7 +224,7 @@ const GamePage = () => {
         await updateUserBalance(bet.userId, payout);
       }
     }
-  }, [calculateResult]);
+  }, [calculateResult, mode]);
 
   // Global synchronized timer loop. Ticks every 250ms, derives state from clock.
   useEffect(() => {
