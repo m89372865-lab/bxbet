@@ -20,15 +20,6 @@ import {
   startAfter,
 } from 'firebase/firestore';
 
-// ==================== REFERRAL HELPERS (NEW) ====================
-// ইনভাইট কোড দিয়ে ইউজারের আইডি খুঁজে বের করার ফাংশন
-const getUserIdByInviteCode = async (inviteCode: string) => {
-  if (!inviteCode) return null;
-  const q = query(collection(db, 'users'), where('inviteCode', '==', inviteCode));
-  const snap = await getDocs(q);
-  return snap.empty ? null : snap.docs[0].id;
-};
-
 // ==================== USERS ====================
 export const createUserProfile = async (uid: string, data: {
   phone: string;
@@ -38,26 +29,10 @@ export const createUserProfile = async (uid: string, data: {
   referredBy: string;
   isBlocked: boolean;
 }) => {
-  // নতুন ইউজারের প্রোফাইল তৈরি করা
   await setDoc(doc(db, 'users', uid), {
     ...data,
     createdAt: Timestamp.now(),
-    referralStats: {
-      totalInvites: 0,
-      activeUsers: 0,
-      totalCommission: 0
-    }
   });
-
-  // যদি কেউ রেফারেলে জয়েন করে, তবে ইনভাইটারের 'Total Invites' ১ বাড়িয়ে দেওয়া
-  if (data.referredBy) {
-    const referrerId = await getUserIdByInviteCode(data.referredBy);
-    if (referrerId) {
-      await updateDoc(doc(db, 'users', referrerId), {
-        "referralStats.totalInvites": increment(1)
-      });
-    }
-  }
 };
 
 export const getUserProfile = async (uid: string): Promise<any | null> => {
@@ -82,17 +57,18 @@ export const creditDeposit = async (uid: string, amount: number) => {
 };
 
 // Atomic, idempotent approval of a pending transaction.
+// - Reads the transaction; if already approved/rejected, returns false (no-op).
+// - Marks the txn as approved AND credits balance + turnover (recharge) or
+//   debits balance (withdraw) inside a SINGLE Firestore transaction.
 export const approveTransactionAtomic = async (
   txnId: string
 ): Promise<{ ok: boolean; reason?: string }> => {
   const txnRef = doc(db, 'transactions', txnId);
   try {
-    const txnSnap = await getDoc(txnRef);
-    if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
-    
     return await runTransaction(db, async (tx) => {
-      const freshTxnSnap = await tx.get(txnRef);
-      const data: any = freshTxnSnap.data();
+      const txnSnap = await tx.get(txnRef);
+      if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
+      const data: any = txnSnap.data();
       if (data.status !== 'pending') return { ok: false, reason: 'ALREADY_PROCESSED' };
 
       const amount = Number(data.amount) || 0;
@@ -104,29 +80,12 @@ export const approveTransactionAtomic = async (
         const userSnap = await tx.get(userRef);
         if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
         const u: any = userSnap.data();
-
-        // ১. ইউজারের মেইন ব্যালেন্স আপডেট
         tx.update(userRef, {
           balance: Math.max(0, Number(u.balance || 0)) + amount,
           turnoverRequired: Math.max(0, Number(u.turnoverRequired || 0)) + amount,
-          hasDeposited: true
         });
-
-        // ২. রেফারেল কমিশন লজিক (৩০% কমিশন)
-        if (u.referredBy) {
-          const referrerId = await getUserIdByInviteCode(u.referredBy);
-          if (referrerId) {
-            const referrerRef = doc(db, 'users', referrerId);
-            const commission = amount * 0.30;
-
-            tx.update(referrerRef, {
-              balance: increment(commission),
-              "referralStats.totalCommission": increment(commission),
-              "referralStats.activeUsers": u.hasDeposited ? increment(0) : increment(1)
-            });
-          }
-        }
       }
+      // For withdraw: balance was already deducted at request time. Just mark approved.
 
       tx.update(txnRef, { status: 'approved', approvedAt: Timestamp.now() });
       return { ok: true };
@@ -580,3 +539,4 @@ export const getGameState = async () => {
 export const updateGameState = async (data: Record<string, any>) => {
   await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
 };
+    
