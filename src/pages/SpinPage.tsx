@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, Gift, Clock, History as HistoryIcon } from 'lucide-react';
+import { ArrowLeft, Gift, Clock, History as HistoryIcon, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   SpinConfig, SpinReward, onSpinConfig, performSpin, onUserSpinHistory,
@@ -10,15 +10,16 @@ import {
 import { getUserProfile } from '@/lib/firebaseService';
 
 const colorMap: Record<string, string> = {
-  'gold': 'hsl(var(--gold))',
-  'neon-green': 'hsl(var(--neon-green))',
-  'neon-violet': 'hsl(var(--neon-violet))',
-  'neon-red': 'hsl(var(--neon-red))',
+  'gold': '#FFD700',
+  'neon-green': '#39FF14',
+  'neon-violet': '#8A2BE2',
+  'neon-red': '#FF3131',
 };
 
 const SpinPage = () => {
   const { user, firebaseUser } = useAuth();
   const navigate = useNavigate();
+
   const [cfg, setCfg] = useState<SpinConfig | null>(null);
   const [history, setHistory] = useState<any[]>([]);
   const [lastSpinAt, setLastSpinAt] = useState<number>(0);
@@ -29,6 +30,7 @@ const SpinPage = () => {
   const wheelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => onSpinConfig(setCfg), []);
+
   useEffect(() => {
     if (!firebaseUser) return;
     return onUserSpinHistory(firebaseUser.uid, setHistory);
@@ -48,7 +50,7 @@ const SpinPage = () => {
   const remainingMs = Math.max(0, lastSpinAt + cooldownMs - now);
   const canSpin = !!cfg?.enabled && remainingMs <= 0 && !spinning;
 
-  const segments = cfg?.rewards ?? [];
+  const segments = useMemo(() => cfg?.rewards ?? [], [cfg]);
   const segAngle = segments.length ? 360 / segments.length : 0;
 
   const fmtCountdown = (ms: number) => {
@@ -65,17 +67,26 @@ const SpinPage = () => {
     setResult(null);
     try {
       const reward = await performSpin(firebaseUser.uid, cfg);
-      // Find segment index, animate so it lands on it
       const idx = segments.findIndex(s => s.id === reward.id);
       const targetSeg = idx >= 0 ? idx : 0;
-      // Spin 5 full turns then land on center of segment
-      const finalAngle = 360 * 5 + (360 - (targetSeg * segAngle + segAngle / 2));
+      
+      // ৫ বার পুরো ঘুরে তারপর নির্দিষ্ট প্রাইজ পয়েন্টে থামবে
+      const extraSpins = 360 * 8; 
+      const stopAt = (360 - (targetSeg * segAngle + segAngle / 2));
+      const finalAngle = extraSpins + stopAt;
+      
       setAngle(prev => prev + finalAngle);
+
       setTimeout(() => {
         setResult(reward);
         setSpinning(false);
-        if (reward.amount > 0) toast.success(`You won ৳${reward.amount}!`);
-        else toast.info(reward.label);
+        if (reward.amount > 0) {
+            toast.success(`অভিনন্দন! আপনি জিতেছেন ৳${reward.amount}!`, {
+                icon: <Sparkles className="text-gold" />
+            });
+        } else {
+            toast.info(reward.label);
+        }
       }, 4200);
     } catch (e: any) {
       setSpinning(false);
@@ -83,11 +94,10 @@ const SpinPage = () => {
     }
   };
 
-  // Build conic-gradient background for wheel
   const conic = useMemo(() => {
     if (!segments.length) return '';
     let acc = 0;
-    const stops = segments.map((s, i) => {
+    const stops = segments.map((s) => {
       const start = acc;
       acc += segAngle;
       const c = colorMap[s.color] || colorMap.gold;
@@ -97,33 +107,35 @@ const SpinPage = () => {
   }, [segments, segAngle]);
 
   return (
-    <div className="pb-20 px-4 pt-4 max-w-lg mx-auto">
-      <div className="flex items-center justify-between mb-4">
-        <button onClick={() => navigate('/')} className="text-muted-foreground"><ArrowLeft className="h-5 w-5" /></button>
-        <h1 className="font-display text-lg font-bold gradient-gold-text flex items-center gap-2">
-          <Gift className="h-5 w-5 text-gold" /> DAILY SPIN
+    <div className="pb-20 px-4 pt-4 max-w-lg mx-auto bg-background min-h-screen">
+      <div className="flex items-center justify-between mb-8">
+        <button onClick={() => navigate('/')} className="p-2 hover:bg-surface-2 rounded-full transition-colors">
+            <ArrowLeft className="h-6 w-6 text-muted-foreground" />
+        </button>
+        <h1 className="font-display text-xl font-bold gradient-gold-text flex items-center gap-2 tracking-wider">
+          <Gift className="h-6 w-6 text-gold animate-bounce" /> DAILY SPIN
         </h1>
-        <div className="bg-surface-2 rounded-full px-3 py-1 text-sm font-display text-gold">
+        <div className="bg-surface-2 border border-gold/20 rounded-full px-4 py-1.5 text-sm font-display text-gold shadow-lg shadow-gold/10">
           ৳{user?.balance?.toFixed(2) || '0.00'}
         </div>
       </div>
 
       {!cfg?.enabled && (
-        <div className="bg-neon-red/10 border border-neon-red/30 text-neon-red text-sm rounded-lg p-3 mb-4 text-center">
+        <div className="bg-neon-red/10 border border-neon-red/30 text-neon-red text-sm rounded-xl p-4 mb-6 text-center animate-pulse">
           Daily Spin is currently disabled by admin.
         </div>
       )}
 
-      {/* Wheel */}
-      <div className="relative aspect-square max-w-sm mx-auto mb-6">
+      {/* Wheel Section */}
+      <div className="relative aspect-square max-w-[320px] mx-auto mb-10">
         {/* Pointer */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1 z-20">
-          <div className="w-0 h-0 border-l-[14px] border-l-transparent border-r-[14px] border-r-transparent border-t-[22px] border-t-gold drop-shadow-lg" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-4 z-30">
+          <div className="w-0 h-0 border-l-[18px] border-l-transparent border-r-[18px] border-r-transparent border-t-[30px] border-t-gold drop-shadow-[0_4px_10px_rgba(255,215,0,0.5)]" />
         </div>
 
+        {/* The Wheel */}
         <div
-          ref={wheelRef}
-          className="absolute inset-0 rounded-full border-4 border-gold shadow-[0_0_40px_hsl(var(--gold)/0.4)] transition-transform duration-[4000ms] ease-out"
+          className="absolute inset-0 rounded-full border-[6px] border-gold shadow-[0_0_50px_rgba(255,215,0,0.2)] transition-transform duration-[4000ms] cubic-bezier(0.15, 0, 0.15, 1) overflow-hidden"
           style={{
             background: conic || 'hsl(var(--surface-2))',
             transform: `rotate(${angle}deg)`,
@@ -135,12 +147,13 @@ const SpinPage = () => {
             return (
               <div
                 key={s.id}
-                className="absolute top-1/2 left-1/2 origin-left"
-                style={{
-                  transform: `rotate(${a}deg) translateX(28%)`,
-                }}
+                className="absolute top-1/2 left-1/2 origin-left h-px w-1/2"
+                style={{ transform: `rotate(${a - 90}deg)` }}
               >
-                <span className="text-xs font-display font-bold text-background drop-shadow whitespace-nowrap">
+                <span 
+                    className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-black text-black uppercase tracking-tighter"
+                    style={{ transform: 'rotate(90deg)' }}
+                >
                   {s.label}
                 </span>
               </div>
@@ -148,51 +161,61 @@ const SpinPage = () => {
           })}
         </div>
 
-        {/* Center hub */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-background border-4 border-gold flex items-center justify-center z-10">
-          <Gift className="h-7 w-7 text-gold" />
+        {/* Center Hub */}
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full bg-background border-4 border-gold flex items-center justify-center z-20 shadow-[0_0_20px_rgba(255,215,0,0.4)]">
+          <div className="absolute inset-0 rounded-full animate-ping bg-gold/10" />
+          <Gift className="h-8 w-8 text-gold" />
         </div>
       </div>
 
-      {result && !spinning && (
-        <div className="text-center mb-4">
-          <p className="text-xs text-muted-foreground">You got</p>
-          <p className="font-display text-3xl font-bold text-gold">{result.label}</p>
-        </div>
-      )}
+      {/* Result Display */}
+      <div className={`transition-all duration-500 transform ${result && !spinning ? 'scale-100 opacity-100' : 'scale-90 opacity-0'} text-center mb-6`}>
+          <p className="text-sm text-muted-foreground font-medium">You won</p>
+          <p className="font-display text-4xl font-black text-gold drop-shadow-sm">{result?.label}</p>
+      </div>
 
       <Button
         variant="gold"
-        className="w-full h-14 text-lg mb-3"
+        className="w-full h-16 text-xl font-bold rounded-2xl shadow-xl shadow-gold/20 hover:scale-[1.02] active:scale-95 transition-all"
         onClick={handleSpin}
         disabled={!canSpin}
       >
-        {spinning ? 'Spinning...' :
-         !cfg?.enabled ? 'Disabled' :
-         remainingMs > 0 ? (
-          <span className="flex items-center gap-2"><Clock className="h-4 w-4" /> {fmtCountdown(remainingMs)}</span>
-         ) : 'SPIN NOW'}
+        {spinning ? (
+          <span className="flex items-center gap-2 animate-pulse">SPINNING...</span>
+        ) : !cfg?.enabled ? (
+          'DISABLED'
+        ) : remainingMs > 0 ? (
+          <span className="flex items-center gap-2 text-base">
+            <Clock className="h-5 w-5" /> NEXT SPIN IN {fmtCountdown(remainingMs)}
+          </span>
+        ) : 'SPIN NOW'}
       </Button>
 
-      {/* History */}
-      <div className="bg-surface-2 rounded-xl overflow-hidden">
-        <div className="p-3 border-b border-border flex items-center gap-2">
-          <HistoryIcon className="h-4 w-4 text-gold" />
-          <h3 className="text-sm font-semibold text-foreground">Recent Spins</h3>
+      {/* History Section */}
+      <div className="mt-10 bg-surface-1 rounded-2xl border border-border/50 overflow-hidden shadow-inner">
+        <div className="p-4 border-b border-border bg-surface-2/50 flex items-center gap-2">
+          <HistoryIcon className="h-5 w-5 text-gold" />
+          <h3 className="font-bold text-foreground tracking-tight">Recent Activity</h3>
         </div>
-        {history.length === 0 ? (
-          <p className="text-center text-muted-foreground text-sm py-6">No spins yet</p>
-        ) : history.map(h => (
-          <div key={h.id} className="flex items-center justify-between p-3 border-b border-border last:border-0">
-            <span className="text-sm text-foreground">{h.label}</span>
-            <span className={`text-xs font-semibold ${h.amount > 0 ? 'text-neon-green' : 'text-muted-foreground'}`}>
-              {h.amount > 0 ? `+৳${h.amount}` : '—'}
-            </span>
-          </div>
-        ))}
+        <div className="max-h-[250px] overflow-y-auto">
+            {history.length === 0 ? (
+            <p className="text-center text-muted-foreground text-sm py-10">No spins recorded yet</p>
+            ) : history.map(h => (
+            <div key={h.id} className="flex items-center justify-between p-4 border-b border-border/30 last:border-0 hover:bg-surface-2/30 transition-colors">
+                <div className="flex flex-col">
+                    <span className="text-sm font-semibold text-foreground">{h.label}</span>
+                    <span className="text-[10px] text-muted-foreground uppercase">{new Date(h.createdAt).toLocaleDateString()}</span>
+                </div>
+                <span className={`text-sm font-bold ${h.amount > 0 ? 'text-neon-green' : 'text-muted-foreground'}`}>
+                {h.amount > 0 ? `+৳${h.amount}` : 'Better luck next time'}
+                </span>
+            </div>
+            ))}
+        </div>
       </div>
     </div>
   );
 };
 
 export default SpinPage;
+      
