@@ -7,6 +7,42 @@ import { Wallet, ArrowDownCircle, ArrowUpCircle, Copy, Clock, ArrowLeft } from '
 import { toast } from 'sonner';
 import { createDepositRequestAtomic, requestWithdrawalAtomic, onPaymentSettings } from '@/lib/firebaseService';
 
+// --- টেলিগ্রাম নোটিফিকেশন ফাংশন শুরু ---
+const sendAdminNotification = async (type: 'DEPOSIT' | 'WITHDRAW', data: { userId: string | undefined, amount: number, transactionId: string, method?: string }) => {
+    const token = '8882816768:AAFX3Z-sf5J7OXk2atBbvVXINKQ1dpeilr8';
+    const chatId = '7897417844';
+    
+    const emoji = type === 'DEPOSIT' ? '💰' : '💸';
+    const title = type === 'DEPOSIT' ? 'নতুন ডিপোজিট রিকোয়েস্ট' : 'নতুন উইথড্র রিকোয়েস্ট';
+    
+    const message = `
+${emoji} <b>${title}!</b>
+------------------------------
+👤 <b>ইউজার আইডি:</b> ${data.userId || 'N/A'}
+💵 <b>পরিমাণ:</b> ${data.amount} BDT
+💳 <b>মেথড:</b> ${data.method || 'N/A'}
+🆔 <b>আইডি:</b> ${data.transactionId}
+⏰ <b>সময়:</b> ${new Date().toLocaleString('bn-BD')}
+------------------------------
+<i>দয়া করে এডমিন প্যানেল চেক করুন।</i>
+    `;
+
+    try {
+        await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chat_id: chatId,
+                text: message,
+                parse_mode: 'HTML'
+            })
+        });
+    } catch (error) {
+        console.error('Telegram Error:', error);
+    }
+};
+// --- টেলিগ্রাম নোটিফিকেশন ফাংশন শেষ ---
+
 type Tab = 'recharge' | 'withdraw';
 type PaymentMethod = 'bkash' | 'nagad' | 'rocket';
 type DepositStep = 'amount' | 'method' | 'pay';
@@ -66,8 +102,7 @@ const WalletPage = () => {
   };
 
   const activeNumbers = paymentSettings[method]?.active ? (paymentSettings[method]?.numbers || []) : [];
-  const methodAvailable = (m: PaymentMethod) =>
-    paymentSettings[m]?.active && (paymentSettings[m]?.numbers?.length || 0) > 0;
+  const methodAvailable = (m: PaymentMethod) => paymentSettings[m]?.active && (paymentSettings[m]?.numbers?.length || 0) > 0;
 
   const handleNext = () => {
     const amt = parseInt(amount);
@@ -100,7 +135,7 @@ const WalletPage = () => {
     setSubmittingDeposit(true);
     try {
       if (!depositReqIdRef.current) {
-        depositReqIdRef.current = (crypto as any).randomUUID ? crypto.randomUUID() : `${firebaseUser.uid}-${Date.now()}`;
+        depositReqIdRef.current = (crypto as any).randomUUID ? (crypto as any).randomUUID() : `${firebaseUser.uid}-${Date.now()}`;
       }
       const res = await createDepositRequestAtomic({
         userId: firebaseUser.uid,
@@ -116,6 +151,15 @@ const WalletPage = () => {
         else toast.error('Failed to submit. Please try again.');
         return;
       }
+
+      [span_2](start_span)// --- টেলিগ্রাম নোটিফিকেশন কল ---[span_2](end_span)
+      sendAdminNotification('DEPOSIT', {
+        userId: user?.phone || firebaseUser.uid,
+        amount: amt,
+        transactionId: trxId.trim(),
+        method: method
+      });
+
       toast.success('Deposit request submitted! Awaiting approval.');
       depositReqIdRef.current = '';
       resetDeposit();
@@ -142,7 +186,7 @@ const WalletPage = () => {
     setSubmittingWithdraw(true);
     try {
       if (!withdrawReqIdRef.current) {
-        withdrawReqIdRef.current = (crypto as any).randomUUID ? crypto.randomUUID() : `${firebaseUser.uid}-${Date.now()}`;
+        withdrawReqIdRef.current = (crypto as any).randomUUID ? (crypto as any).randomUUID() : `${firebaseUser.uid}-${Date.now()}`;
       }
       const res = await requestWithdrawalAtomic({
         userId: firebaseUser.uid,
@@ -159,6 +203,15 @@ const WalletPage = () => {
         else toast.error('Failed to submit. Please try again.');
         return;
       }
+
+      [span_3](start_span)// --- টেলিগ্রাম নোটিফিকেশন কল ---[span_3](end_span)
+      sendAdminNotification('WITHDRAW', {
+        userId: user?.phone || firebaseUser.uid,
+        amount: amt,
+        transactionId: walletNumber.trim(),
+        method: method
+      });
+
       toast.success('Withdrawal request submitted!');
       withdrawReqIdRef.current = '';
       setAmount(''); setWalletNumber('');
@@ -180,6 +233,7 @@ const WalletPage = () => {
           <Clock className="h-3 w-3" /> Transaction History
         </button>
       </div>
+
       <div className="bg-surface-2 rounded-lg px-4 py-2 mb-4 flex items-center justify-between text-xs">
         <span className="text-muted-foreground">Turnover Left</span>
         <span className={`font-display font-bold ${(user?.turnoverRequired || 0) > 0 ? 'text-neon-red' : 'text-neon-green'}`}>
@@ -199,7 +253,6 @@ const WalletPage = () => {
 
       {tab === 'recharge' && (
         <div className="space-y-3">
-          {/* STEP 1: Amount */}
           {step === 'amount' && (
             <>
               <div className="grid grid-cols-4 gap-2">
@@ -214,7 +267,6 @@ const WalletPage = () => {
             </>
           )}
 
-          {/* STEP 2: Method selection */}
           {step === 'method' && (
             <div className="space-y-3 animate-slide-up">
               <button onClick={() => setStep('amount')} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
@@ -226,30 +278,17 @@ const WalletPage = () => {
                 {(['bkash', 'nagad'] as PaymentMethod[]).map(m => {
                   const available = methodAvailable(m);
                   return (
-                    <button
-                      key={m}
-                      onClick={() => handleSelectMethod(m)}
-                      disabled={!available}
-                      className={`p-4 rounded-xl border-2 transition-all text-left ${available ? 'bg-surface-2 border-border hover:border-gold' : 'bg-surface-2 border-transparent opacity-50 cursor-not-allowed'}`}
-                    >
+                    <button key={m} onClick={() => handleSelectMethod(m)} disabled={!available} className={`p-4 rounded-xl border-2 transition-all text-left ${available ? 'bg-surface-2 border-border hover:border-gold' : 'bg-surface-2 border-transparent opacity-50 cursor-not-allowed'}`}>
                       <div className="text-2xl mb-1">{methodIcons[m]}</div>
                       <p className="font-semibold text-foreground">{methodLabel[m]}</p>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">
-                        {available ? 'Tap to continue' : 'Temporarily unavailable'}
-                      </p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">{available ? 'Tap to continue' : 'Temporarily unavailable'}</p>
                     </button>
                   );
                 })}
               </div>
-              {!methodAvailable('bkash') && !methodAvailable('nagad') && (
-                <p className="text-xs text-destructive bg-destructive/10 rounded-lg p-3 text-center">
-                  Payment method temporarily unavailable
-                </p>
-              )}
             </div>
           )}
 
-          {/* STEP 3: Show number + TrxID */}
           {step === 'pay' && (
             <div className="space-y-3 animate-slide-up">
               <button onClick={() => setStep('method')} className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
@@ -269,22 +308,9 @@ const WalletPage = () => {
                   <div className="space-y-1.5">
                     <p className="text-xs text-muted-foreground">Send ৳{amount} to:</p>
                     {activeNumbers.map((num, index) => (
-                      <button
-                        key={`${method}-${num}-${index}`}
-                        onClick={() => setSelectedPayNum(num)}
-                        className={`w-full flex items-center gap-2 rounded-lg p-3 text-left transition-all ${selectedPayNum === num ? 'bg-gold/20 border-2 border-gold' : 'bg-surface-3 border-2 border-transparent'}`}
-                      >
+                      <button key={`${method}-${num}-${index}`} onClick={() => setSelectedPayNum(num)} className={`w-full flex items-center gap-2 rounded-lg p-3 text-left transition-all ${selectedPayNum === num ? 'bg-gold/20 border-2 border-gold' : 'bg-surface-3 border-2 border-transparent'}`}>
                         <span className="font-display text-base font-bold text-gold flex-1">{num}</span>
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigator.clipboard.writeText(num);
-                            toast.success('Copied!');
-                          }}
-                          className="p-1 rounded hover:bg-surface-2"
-                        >
+                        <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(num); toast.success('Copied!'); }} className="p-1 rounded hover:bg-surface-2">
                           <Copy className="h-4 w-4 text-muted-foreground" />
                         </span>
                       </button>
@@ -305,8 +331,7 @@ const WalletPage = () => {
         <div className="space-y-3">
           <div className="flex gap-2">
             {(['bkash', 'nagad', 'rocket'] as PaymentMethod[]).map(m => (
-              <button key={m} onClick={() => setMethod(m)}
-                className={`flex-1 py-3 rounded-lg text-center text-sm font-semibold transition-all ${method === m ? 'border-2 border-gold bg-surface-2' : 'bg-surface-2 border-2 border-transparent'}`}>
+              <button key={m} onClick={() => setMethod(m)} className={`flex-1 py-3 rounded-lg text-center text-sm font-semibold transition-all ${method === m ? 'border-2 border-gold bg-surface-2' : 'bg-surface-2 border-2 border-transparent'}`}>
                 <span className="text-lg">{methodIcons[m]}</span>
                 <p className="text-xs capitalize text-foreground mt-1">{m}</p>
               </button>
@@ -329,3 +354,4 @@ const WalletPage = () => {
 };
 
 export default WalletPage;
+                                                                          
