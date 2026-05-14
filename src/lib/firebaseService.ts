@@ -17,10 +17,20 @@ import {
   writeBatch,
   increment,
   runTransaction,
-  startAfter,
 } from 'firebase/firestore';
 
+// ==================== REFERRAL HELPERS ====================
+
+// ইনভাইট কোড দিয়ে ইউজারের আইডি বের করার ফাংশন (Internal use)
+const getUserIdByInviteCode = async (inviteCode: string) => {
+  if (!inviteCode) return null;
+  const q = query(collection(db, 'users'), where('inviteCode', '==', inviteCode));
+  const snap = await getDocs(q);
+  return snap.empty ? null : snap.docs[0].id;
+};
+
 // ==================== USERS ====================
+
 export const createUserProfile = async (uid: string, data: {
   phone: string;
   balance: number;
@@ -29,10 +39,28 @@ export const createUserProfile = async (uid: string, data: {
   referredBy: string;
   isBlocked: boolean;
 }) => {
-  await setDoc(doc(db, 'users', uid), {
+  const userRef = doc(db, 'users', uid);
+  
+  await setDoc(userRef, {
     ...data,
     createdAt: Timestamp.now(),
+    hasDeposited: false,
+    referralStats: {
+      totalInvites: 0,
+      activeUsers: 0,
+      totalCommission: 0
+    }
   });
+
+  // যদি রেফারেল কোড থাকে, তবে ইনভাইটারের ইনভাইট সংখ্যা ১ বাড়ানো
+  if (data.referredBy) {
+    const referrerId = await getUserIdByInviteCode(data.referredBy);
+    if (referrerId) {
+      await updateDoc(doc(db, 'users', referrerId), {
+        "referralStats.totalInvites": increment(1)
+      });
+    }
+  }
 };
 
 export const getUserProfile = async (uid: string): Promise<any | null> => {
@@ -44,55 +72,71 @@ export const updateUserProfile = async (uid: string, data: Record<string, any>) 
   await updateDoc(doc(db, 'users', uid), data);
 };
 
-export const updateUserBalance = async (uid: string, amount: number) => {
-  await updateDoc(doc(db, 'users', uid), { balance: increment(amount) });
-};
+// ==================== TRANSACTION APPROVAL (CRITICAL FIX) ====================
 
-// Credit deposit: balance += amount AND turnoverRequired += amount
-export const creditDeposit = async (uid: string, amount: number) => {
-  await updateDoc(doc(db, 'users', uid), {
-    balance: increment(amount),
-    turnoverRequired: increment(amount),
-  });
-};
-
-// Atomic, idempotent approval of a pending transaction.
-// - Reads the transaction; if already approved/rejected, returns false (no-op).
-// - Marks the txn as approved AND credits balance + turnover (recharge) or
-//   debits balance (withdraw) inside a SINGLE Firestore transaction.
 export const approveTransactionAtomic = async (
   txnId: string
 ): Promise<{ ok: boolean; reason?: string }> => {
   const txnRef = doc(db, 'transactions', txnId);
+  
   try {
-    return await runTransaction(db, async (tx) => {
-      const txnSnap = await tx.get(txnRef);
-      if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
-      const data: any = txnSnap.data();
-      if (data.status !== 'pending') return { ok: false, reason: 'ALREADY_PROCESSED' };
+    const txnSnap = await getDoc(txnRef);
+    if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
+    
+    const txnData = txnSnap.data();
+    if (txnData.status !== 'pending') return { ok: false, reason: 'ALREADY_PROCESSED' };
 
-      const amount = Number(data.amount) || 0;
-      const userId = data.userId as string | undefined;
-      const type = data.type as 'recharge' | 'withdraw';
+    const amount = Number(txnData.amount) || 0;
+    const userId = txnData.userId;
+    const type = txnData.type;
 
-      if (type === 'recharge' && userId) {
-        const userRef = doc(db, 'users', userId);
-        const userSnap = await tx.get(userRef);
-        if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
-        const u: any = userSnap.data();
-        tx.update(userRef, {
-          balance: Math.max(0, Number(u.balance || 0)) + amount,
-          turnoverRequired: Math.max(0, Number(u.turnoverRequired || 0)) + amount,
-        });
+    if (type === 'recharge' && userId) {
+      const userRef = doc(db, 'users', userId);
+      const userSnap = await getDoc(userRef);
+      
+      if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
+      const userData = userSnap.data();
+
+      // রেফারেল আইডি আগে থেকেই বের করে নিচ্ছি (Transaction-এর ভেতর Query করা যায় না)
+      let referrerRef = null;
+      if (userData.referredBy) {
+        const rId = await getUserIdByInviteCode(userData.referredBy);
+        if (rId) referrerRef = doc(db, 'users', rId);
       }
-      // For withdraw: balance was already deducted at request time. Just mark approved.
 
-      tx.update(txnRef, { status: 'approved', approvedAt: Timestamp.now() });
-      return { ok: true };
-    });
-  } catch (e) {
+      // এবার মূল ট্রানজেকশন শুরু
+      return await runTransaction(db, async (tx) => {
+        const freshTxnSnap = await tx.get(txnRef);
+        if (freshTxnSnap.data()?.status !== 'pending') throw new Error('ALREADY_PROCESSED');
+
+        // ইউজারের ব্যালেন্স আপডেট
+        tx.update(userRef, {
+          balance: increment(amount),
+          turnoverRequired: increment(amount),
+          hasDeposited: true
+        });
+
+        // রেফারেল কমিশন লজিক (৩০%)
+        if (referrerRef) {
+          const commission = amount * 0.30;
+          tx.update(referrerRef, {
+            balance: increment(commission),
+            "referralStats.totalCommission": increment(commission),
+            // যদি ইউজার আগে কখনো ডিপোজিট না করে থাকে, তবেই Active User কাউন্ট হবে
+            "referralStats.activeUsers": userData.hasDeposited ? increment(0) : increment(1)
+          });
+        }
+
+        // ট্রানজেকশন স্ট্যাটাস আপডেট
+        tx.update(txnRef, { status: 'approved', approvedAt: Timestamp.now() });
+        return { ok: true };
+      });
+    }
+
+    return { ok: false, reason: 'INVALID_TYPE' };
+  } catch (e: any) {
     console.error('approveTransactionAtomic failed', e);
-    return { ok: false, reason: 'ERROR' };
+    return { ok: false, reason: e.message || 'ERROR' };
   }
 };
 
@@ -104,10 +148,9 @@ export const rejectTransactionAtomic = async (
     return await runTransaction(db, async (tx) => {
       const txnSnap = await tx.get(txnRef);
       if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
-      const data: any = txnSnap.data();
+      const data = txnSnap.data();
       if (data.status !== 'pending') return { ok: false, reason: 'ALREADY_PROCESSED' };
 
-      // For withdraw rejections, refund the previously-deducted balance.
       if (data.type === 'withdraw' && data.userId) {
         const userRef = doc(db, 'users', data.userId);
         tx.update(userRef, { balance: increment(Number(data.amount) || 0) });
@@ -116,14 +159,12 @@ export const rejectTransactionAtomic = async (
       return { ok: true };
     });
   } catch (e) {
-    console.error('rejectTransactionAtomic failed', e);
     return { ok: false, reason: 'ERROR' };
   }
 };
 
-// Atomic bet placement: verifies balance, deducts balance, creates bet doc,
-// reduces turnover — all inside a single Firestore transaction. Idempotent
-// via a client-supplied requestId (stored on the bet doc).
+// ==================== BETTING & WITHDRAWAL ====================
+
 export const placeBetAtomic = async (params: {
   userId: string;
   period: string;
@@ -133,9 +174,7 @@ export const placeBetAtomic = async (params: {
   requestId: string;
 }): Promise<{ ok: boolean; reason?: string; betId?: string }> => {
   const { userId, period, type, value, amount, requestId } = params;
-  if (!userId || !requestId) return { ok: false, reason: 'INVALID' };
-  if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'INVALID_AMOUNT' };
-
+  
   const userRef = doc(db, 'users', userId);
   const idempRef = doc(db, 'betRequests', requestId);
   const betRef = doc(collection(db, 'bets'));
@@ -147,34 +186,32 @@ export const placeBetAtomic = async (params: {
 
       const userSnap = await tx.get(userRef);
       if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
-      const u: any = userSnap.data();
-      const balance = Number(u.balance || 0);
+      
+      const balance = Number(userSnap.data().balance || 0);
       if (balance < amount) return { ok: false, reason: 'INSUFFICIENT_BALANCE' };
 
-      const turnover = Math.max(0, Number(u.turnoverRequired || 0));
-      const nextTurnover = Math.max(0, turnover - amount);
+      const currentTurnover = Number(userSnap.data().turnoverRequired || 0);
 
       tx.update(userRef, {
         balance: balance - amount,
-        turnoverRequired: nextTurnover,
+        turnoverRequired: Math.max(0, currentTurnover - amount),
       });
+
       tx.set(betRef, {
         userId, period, type, value, amount,
         result: null, payout: 0,
         requestId,
         createdAt: Timestamp.now(),
       });
+
       tx.set(idempRef, { betId: betRef.id, userId, createdAt: Timestamp.now() });
       return { ok: true, betId: betRef.id };
     });
   } catch (e) {
-    console.error('placeBetAtomic failed', e);
     return { ok: false, reason: 'ERROR' };
   }
 };
 
-// Atomic withdrawal request: verifies balance + turnover unlocked, deducts
-// balance immediately, creates a pending withdraw txn. Idempotent via requestId.
 export const requestWithdrawalAtomic = async (params: {
   userId: string;
   userPhone?: string;
@@ -184,9 +221,7 @@ export const requestWithdrawalAtomic = async (params: {
   requestId: string;
 }): Promise<{ ok: boolean; reason?: string; txnId?: string }> => {
   const { userId, userPhone, amount, method, walletNumber, requestId } = params;
-  if (!userId || !requestId) return { ok: false, reason: 'INVALID' };
-  if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'INVALID_AMOUNT' };
-
+  
   const userRef = doc(db, 'users', userId);
   const idempRef = doc(db, 'withdrawRequests', requestId);
   const txnRef = doc(collection(db, 'transactions'));
@@ -198,9 +233,10 @@ export const requestWithdrawalAtomic = async (params: {
 
       const userSnap = await tx.get(userRef);
       if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
-      const u: any = userSnap.data();
-      const balance = Number(u.balance || 0);
-      const turnover = Math.max(0, Number(u.turnoverRequired || 0));
+      
+      const balance = Number(userSnap.data().balance || 0);
+      const turnover = Number(userSnap.data().turnoverRequired || 0);
+
       if (turnover > 0) return { ok: false, reason: 'TURNOVER_LOCKED' };
       if (balance < amount) return { ok: false, reason: 'INSUFFICIENT_BALANCE' };
 
@@ -220,13 +256,10 @@ export const requestWithdrawalAtomic = async (params: {
       return { ok: true, txnId: txnRef.id };
     });
   } catch (e) {
-    console.error('requestWithdrawalAtomic failed', e);
     return { ok: false, reason: 'ERROR' };
   }
 };
 
-// Idempotent deposit (recharge) request: prevents duplicate submissions of
-// the same TrxID + user pair via a deterministic doc id.
 export const createDepositRequestAtomic = async (params: {
   userId: string;
   userPhone?: string;
@@ -237,14 +270,14 @@ export const createDepositRequestAtomic = async (params: {
   requestId: string;
 }): Promise<{ ok: boolean; reason?: string; txnId?: string }> => {
   const { userId, userPhone, amount, method, trxId, payToNumber, requestId } = params;
-  if (!userId || !requestId) return { ok: false, reason: 'INVALID' };
-
   const idempRef = doc(db, 'depositRequests', requestId);
   const txnRef = doc(collection(db, 'transactions'));
+
   try {
     return await runTransaction(db, async (tx) => {
       const idempSnap = await tx.get(idempRef);
       if (idempSnap.exists()) return { ok: false, reason: 'DUPLICATE' };
+
       tx.set(txnRef, {
         type: 'recharge',
         amount, method, trxId, payToNumber,
@@ -257,113 +290,42 @@ export const createDepositRequestAtomic = async (params: {
       return { ok: true, txnId: txnRef.id };
     });
   } catch (e) {
-    console.error('createDepositRequestAtomic failed', e);
     return { ok: false, reason: 'ERROR' };
   }
 };
 
-// Reduce turnover requirement on each bet (clamped at 0). Atomic via transaction.
-export const reduceTurnover = async (uid: string, betAmount: number) => {
-  const ref = doc(db, 'users', uid);
-  await runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    if (!snap.exists()) return;
-    const current = Number(snap.data().turnoverRequired || 0);
-    const next = Math.max(0, current - betAmount);
-    tx.update(ref, { turnoverRequired: next });
-  });
-};
-
-export const getAllUsers = async () => {
-  const snap = await getDocs(collection(db, 'users'));
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
-};
-
-export const onAllUsers = (callback: (users: any[]) => void) => {
-  const q = query(collection(db, 'users'), orderBy('createdAt', 'desc'));
-  return onSnapshot(
-    q,
-    (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
-    (err) => {
-      console.error('onAllUsers error, falling back to unordered:', err);
-      // Fallback for docs missing createdAt
-      onSnapshot(collection(db, 'users'), (snap2) =>
-        callback(snap2.docs.map(d => ({ id: d.id, ...d.data() })))
-      );
-    }
-  );
-};
-
-export const onUserProfile = (uid: string, callback: (data: any) => void) => {
-  return onSnapshot(doc(db, 'users', uid), (snap) => {
-    if (snap.exists()) callback({ id: snap.id, ...snap.data() });
-  });
-};
-
-// ==================== TRANSACTIONS ====================
-export const createTransaction = async (txn: any) => {
-  return await addDoc(collection(db, 'transactions'), {
-    ...txn,
-    createdAt: Timestamp.now(),
-  });
-};
-
-export const updateTransaction = async (id: string, data: Record<string, any>) => {
-  await updateDoc(doc(db, 'transactions', id), data);
-};
-
-export const onPendingTransactions = (callback: (txns: any[]) => void) => {
-  // Avoid composite index requirement: filter by status only, sort client-side.
-  const q = query(collection(db, 'transactions'), where('status', '==', 'pending'));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
-      items.sort((a: any, b: any) => {
-        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-        return tb - ta;
-      });
-      callback(items);
-    },
-    (err) => {
-      console.error('onPendingTransactions error:', err);
-      callback([]);
-    }
-  );
-};
-
 // ==================== GAME RESULTS ====================
-// Separate Firestore collections per mode so 30s and 1m histories never mix.
+
 const resultsCollectionFor = (mode?: '30s' | '1m') =>
   mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
 
 export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
   const collName = resultsCollectionFor(mode);
-  // Deterministic doc id from period prevents duplicate writes from multiple clients
   const id = String(result.period);
   const ref = doc(db, collName, id);
+
   try {
-    await runTransaction(db, async (tx) => {
+    const success = await runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
-      if (snap.exists()) throw new Error('ALREADY_EXISTS');
+      if (snap.exists()) return false;
       tx.set(ref, { ...result, mode, createdAt: Timestamp.now() });
+      return true;
     });
-  } catch (e: any) {
-    if (e?.message === 'ALREADY_EXISTS') return false;
-    throw e;
-  }
-  // FIFO cleanup: keep only latest 10 results per mode
-  try {
-    const old = await getDocs(query(collection(db, collName), orderBy('createdAt', 'desc')));
-    const toDelete = old.docs.slice(10);
-    if (toDelete.length) {
-      const batch = writeBatch(db);
-      toDelete.forEach(d => batch.delete(d.ref));
-      await batch.commit();
+
+    if (success) {
+      // FIFO cleanup: 10 টার বেশি রেজাল্ট ডিলিট করা
+      const old = await getDocs(query(collection(db, collName), orderBy('createdAt', 'desc')));
+      if (old.docs.length > 10) {
+        const batch = writeBatch(db);
+        old.docs.slice(10).forEach(d => batch.delete(d.ref));
+        await batch.commit();
+      }
     }
-  } catch (err) { console.warn('gameResults cleanup failed', err); }
-  return true;
+    return success;
+  } catch (e) {
+    console.error('addGameResult error:', e);
+    return false;
+  }
 };
 
 export const onGameResults = (
@@ -381,47 +343,53 @@ export const onGameResults = (
   });
 };
 
-// ==================== BETS ====================
-export const placeBet = async (bet: any) => {
-  const ref = await addDoc(collection(db, 'bets'), {
-    ...bet,
-    createdAt: Timestamp.now(),
-  });
-  // FIFO: keep only latest 10 bets per user in Firestore
-  if (bet.userId) {
-    try {
-      const userBetsSnap = await getDocs(query(
-        collection(db, 'bets'),
-        where('userId', '==', bet.userId),
-        orderBy('createdAt', 'desc'),
-      ));
-      const toDelete = userBetsSnap.docs.slice(10);
-      if (toDelete.length) {
-        const batch = writeBatch(db);
-        toDelete.forEach(d => batch.delete(d.ref));
-        await batch.commit();
-      }
-    } catch (err) { console.warn('user bets cleanup failed', err); }
-  }
-  return ref;
-};
+// ==================== LISTENERS (USERS & BEYOND) ====================
 
-export const getBetsByPeriod = async (period: string): Promise<any[]> => {
-  const q = query(
-    collection(db, 'bets'),
-    where('period', '==', period),
-    where('result', '==', null)
+export const onAllUsers = (callback: (users: any[]) => void) => {
+  // Composite index এর ঝামেলা এড়াতে client-side সর্টিং এর অপশন রাখা হয়েছে
+  const q = query(collection(db, 'users'), orderBy('createdAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    (err) => {
+      console.error('onAllUsers error, falling back to unordered:', err);
+      // যদি createdAt ফিল্ড না থাকার কারণে ক্রাশ করে, তবে সাধারণ স্ন্যাপশট রিটার্ন করবে
+      onSnapshot(collection(db, 'users'), (snap2) =>
+        callback(snap2.docs.map(d => ({ id: d.id, ...d.data() })))
+      );
+    }
   );
-  const snap = await getDocs(q);
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 };
 
-export const updateBet = async (id: string, data: Record<string, any>) => {
-  await updateDoc(doc(db, 'bets', id), data);
+export const onUserProfile = (uid: string, callback: (data: any) => void) => {
+  return onSnapshot(doc(db, 'users', uid), (snap) => {
+    if (snap.exists()) callback({ id: snap.id, ...snap.data() });
+  });
+};
+
+export const onPendingTransactions = (callback: (txns: any[]) => void) => {
+  // শুধুমাত্র pending স্ট্যাটাস ফিল্টার করা হয়েছে
+  const q = query(collection(db, 'transactions'), where('status', '==', 'pending'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+      // ক্লায়েন্ট সাইডে টাইমস্ট্যাম্প অনুযায়ী সর্ট করা হচ্ছে
+      items.sort((a: any, b: any) => {
+        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+        return tb - ta;
+      });
+      callback(items);
+    },
+    (err) => {
+      console.error('onPendingTransactions error:', err);
+      callback([]);
+    }
+  );
 };
 
 export const onUserBets = (uid: string, callback: (bets: any[]) => void) => {
-  // Avoid composite index requirement: filter by userId only, sort/limit client-side.
   const q = query(collection(db, 'bets'), where('userId', '==', uid));
   return onSnapshot(
     q,
@@ -432,6 +400,7 @@ export const onUserBets = (uid: string, callback: (bets: any[]) => void) => {
         const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
         return tb - ta;
       });
+      // শুধুমাত্র লেটেস্ট ১০টি বেট দেখানো হবে
       callback(items.slice(0, 10));
     },
     (err) => {
@@ -442,6 +411,7 @@ export const onUserBets = (uid: string, callback: (bets: any[]) => void) => {
 };
 
 // ==================== ADMIN SETTINGS ====================
+
 export const getAdminSettings = async () => {
   const snap = await getDoc(doc(db, 'settings', 'admin'));
   return snap.exists() ? snap.data() : {};
@@ -458,6 +428,7 @@ export const onAdminSettings = (callback: (data: any) => void) => {
 };
 
 // ==================== PAYMENT SETTINGS ====================
+
 export const getPaymentSettings = async () => {
   const snap = await getDoc(doc(db, 'settings', 'payment'));
   if (snap.exists()) return snap.data();
@@ -485,6 +456,7 @@ export const onPaymentSettings = (callback: (data: any) => void) => {
 };
 
 // ==================== ANNOUNCEMENT & SUPPORT ====================
+
 export const getAnnouncement = async () => {
   const snap = await getDoc(doc(db, 'settings', 'announcement'));
   return snap.exists() ? snap.data() : { message: '', enabled: false };
@@ -516,7 +488,9 @@ export const onSupportLink = (callback: (link: string) => void) => {
 };
 
 // ==================== REGISTRATION LOGS (Anti-Fraud) ====================
+
 export const addRegistrationLog = async (phone: string) => {
+  // IP ট্র্যাকিং এর জন্য ডামি ফাংশনালিটি (সিকিউরিটির জন্য রাখা হয়েছে)
   const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
   await addDoc(collection(db, 'registrationLogs'), {
     phone,
@@ -531,6 +505,7 @@ export const getRegistrationLogs = async () => {
 };
 
 // ==================== GAME STATE ====================
+
 export const getGameState = async () => {
   const snap = await getDoc(doc(db, 'settings', 'gameState'));
   return snap.exists() ? snap.data() : { periodCounter: 0 };
@@ -539,4 +514,4 @@ export const getGameState = async () => {
 export const updateGameState = async (data: Record<string, any>) => {
   await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
 };
-    
+      
