@@ -72,6 +72,18 @@ export const updateUserProfile = async (uid: string, data: Record<string, any>) 
   await updateDoc(doc(db, 'users', uid), data);
 };
 
+// আপনার ফাইলে এই ফাংশনটি আছে (প্রায় ৪৬ নম্বর লাইনে শেষ হয়েছে)
+export const updateUserProfile = async (uid: string, data: Record<string, any>) => {
+  await updateDoc(doc(db, 'users', uid), data);
+};
+
+// ঠিক এখান থেকে (৪৭ নম্বর লাইন) এই নতুন কোডটুকু যোগ করুন:
+export const updateUserBalance = async (uid: string, amount: number) => {
+  await updateDoc(doc(db, 'users', uid), { 
+    balance: increment(amount) 
+  });
+};
+
 // ==================== TRANSACTION APPROVAL (CRITICAL FIX) ====================
 
 export const approveTransactionAtomic = async (
