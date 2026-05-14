@@ -12,7 +12,7 @@ import {
 import {
   createUserProfile,
   getUserProfile,
-  updateUserBalance as fbUpdateBalance, // এই নামেই ইম্পোর্ট থাকবে
+  updateUserBalance as fbUpdateBalance,
   onUserProfile,
   addRegistrationLog,
 } from '@/lib/firebaseService';
