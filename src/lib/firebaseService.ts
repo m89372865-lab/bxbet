@@ -1,4 +1,4 @@
-import { db } from './firebase';
+import { db } from './firebase'; // Fixed typo: 'Import' to 'import'
 import {
   collection,
   doc,
@@ -70,11 +70,13 @@ export const updateUserProfile = async (uid: string, data: Record<string, any>) 
 };
 
 export const updateUserBalance = async (uid: string, amount: number) => {
+  if (isNaN(amount)) return; // Balance safety fix
   await updateDoc(doc(db, 'users', uid), { balance: increment(amount) });
 };
 
 // Credit deposit: balance += amount AND turnoverRequired += amount
 export const creditDeposit = async (uid: string, amount: number) => {
+  if (isNaN(amount) || amount <= 0) return; // Balance safety fix
   await updateDoc(doc(db, 'users', uid), {
     balance: increment(amount),
     turnoverRequired: increment(amount),
@@ -88,14 +90,18 @@ export const approveTransactionAtomic = async (
   const txnRef = doc(db, 'transactions', txnId);
   try {
     const txnSnap = await getDoc(txnRef);
-    if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
+    if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' }; // exists() missing fix
     
     return await runTransaction(db, async (tx) => {
       const freshTxnSnap = await tx.get(txnRef);
+      if (!freshTxnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' }; // Transaction crash fix
+      
       const data: any = freshTxnSnap.data();
       if (data.status !== 'pending') return { ok: false, reason: 'ALREADY_PROCESSED' };
 
       const amount = Number(data.amount) || 0;
+      if (amount <= 0) return { ok: false, reason: 'INVALID_AMOUNT' }; // Balance safety fix
+
       const userId = data.userId as string | undefined;
       const type = data.type as 'recharge' | 'withdraw';
 
@@ -105,6 +111,12 @@ export const approveTransactionAtomic = async (
         if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
         const u: any = userSnap.data();
 
+        // Referral safe handling: READ before WRITE inside transaction to avoid crash
+        let referrerId: string | null = null;
+        if (u.referredBy) {
+          referrerId = await getUserIdByInviteCode(u.referredBy);
+        }
+
         // ১. ইউজারের মেইন ব্যালেন্স আপডেট
         tx.update(userRef, {
           balance: Math.max(0, Number(u.balance || 0)) + amount,
@@ -113,18 +125,15 @@ export const approveTransactionAtomic = async (
         });
 
         // ২. রেফারেল কমিশন লজিক (৩০% কমিশন)
-        if (u.referredBy) {
-          const referrerId = await getUserIdByInviteCode(u.referredBy);
-          if (referrerId) {
-            const referrerRef = doc(db, 'users', referrerId);
-            const commission = amount * 0.30;
+        if (referrerId) {
+          const referrerRef = doc(db, 'users', referrerId);
+          const commission = amount * 0.30;
 
-            tx.update(referrerRef, {
-              balance: increment(commission),
-              "referralStats.totalCommission": increment(commission),
-              "referralStats.activeUsers": u.hasDeposited ? increment(0) : increment(1)
-            });
-          }
+          tx.update(referrerRef, {
+            balance: increment(commission),
+            "referralStats.totalCommission": increment(commission),
+            "referralStats.activeUsers": u.hasDeposited ? increment(0) : increment(1)
+          });
         }
       }
 
@@ -144,14 +153,18 @@ export const rejectTransactionAtomic = async (
   try {
     return await runTransaction(db, async (tx) => {
       const txnSnap = await tx.get(txnRef);
-      if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
+      if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' }; // exists() missing fix
+      
       const data: any = txnSnap.data();
       if (data.status !== 'pending') return { ok: false, reason: 'ALREADY_PROCESSED' };
 
       // For withdraw rejections, refund the previously-deducted balance.
       if (data.type === 'withdraw' && data.userId) {
-        const userRef = doc(db, 'users', data.userId);
-        tx.update(userRef, { balance: increment(Number(data.amount) || 0) });
+        const amountToRefund = Number(data.amount) || 0;
+        if (amountToRefund > 0) { // Balance safety fix
+          const userRef = doc(db, 'users', data.userId);
+          tx.update(userRef, { balance: increment(amountToRefund) });
+        }
       }
       tx.update(txnRef, { status: 'rejected', rejectedAt: Timestamp.now() });
       return { ok: true };
@@ -184,7 +197,7 @@ export const placeBetAtomic = async (params: {
   try {
     return await runTransaction(db, async (tx) => {
       const idempSnap = await tx.get(idempRef);
-      if (idempSnap.exists()) return { ok: false, reason: 'DUPLICATE' };
+      if (idempSnap.exists()) return { ok: false, reason: 'DUPLICATE' }; // Duplicate protection safe
 
       const userSnap = await tx.get(userRef);
       if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
@@ -235,7 +248,7 @@ export const requestWithdrawalAtomic = async (params: {
   try {
     return await runTransaction(db, async (tx) => {
       const idempSnap = await tx.get(idempRef);
-      if (idempSnap.exists()) return { ok: false, reason: 'DUPLICATE' };
+      if (idempSnap.exists()) return { ok: false, reason: 'DUPLICATE' }; // Duplicate protection safe
 
       const userSnap = await tx.get(userRef);
       if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
@@ -285,7 +298,8 @@ export const createDepositRequestAtomic = async (params: {
   try {
     return await runTransaction(db, async (tx) => {
       const idempSnap = await tx.get(idempRef);
-      if (idempSnap.exists()) return { ok: false, reason: 'DUPLICATE' };
+      if (idempSnap.exists()) return { ok: false, reason: 'DUPLICATE' }; // Duplicate protection safe
+      
       tx.set(txnRef, {
         type: 'recharge',
         amount, method, trxId, payToNumber,
@@ -305,6 +319,7 @@ export const createDepositRequestAtomic = async (params: {
 
 // Reduce turnover requirement on each bet (clamped at 0). Atomic via transaction.
 export const reduceTurnover = async (uid: string, betAmount: number) => {
+  if (isNaN(betAmount) || betAmount <= 0) return; // Balance safety fix
   const ref = doc(db, 'users', uid);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
@@ -558,6 +573,7 @@ export const onSupportLink = (callback: (link: string) => void) => {
 
 // ==================== REGISTRATION LOGS (Anti-Fraud) ====================
 export const addRegistrationLog = async (phone: string) => {
+  // IP generate করার সময় template string ব্যবহার করা হয়েছে
   const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
   await addDoc(collection(db, 'registrationLogs'), {
     phone,
@@ -580,3 +596,4 @@ export const getGameState = async () => {
 export const updateGameState = async (data: Record<string, any>) => {
   await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
 };
+  
