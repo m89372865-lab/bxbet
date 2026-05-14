@@ -578,4 +578,5 @@ export const getGameState = async () => {
 };
 
 export const updateGameState = async (data: Record<string, any>) => {
-  awa
+  await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
+};
