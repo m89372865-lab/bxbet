@@ -16,7 +16,7 @@ const PromotionPage = () => {
     totalCommission: 0,
   });
 
-  // ডাটাবেস থেকে রিয়েল-টাইম স্ট্যাটাস লোড করা
+  // ডাটাবেস থেকে রিয়েল-টাইম স্ট্যাটাস লোড করা
   useEffect(() => {
     if (firebaseUser) {
       getUserProfile(firebaseUser.uid).then(profile => {
@@ -63,7 +63,7 @@ const PromotionPage = () => {
             <p className="text-[10px] text-muted-foreground font-bold mb-3 tracking-[0.2em] uppercase">Your Exclusive Invite Code</p>
             <div className="bg-background/40 backdrop-blur-md border border-white/5 rounded-2xl py-6 px-4 mb-6">
                 <h2 className="font-display text-5xl font-black text-gold tracking-tighter">
-                    {user?.inviteCode || [span_0](start_span)'------'}[span_0](end_span)
+                    {user?.inviteCode || '------'}
                 </h2>
             </div>
             
@@ -85,16 +85,16 @@ const PromotionPage = () => {
       {/* Real-time Stats Grid */}
       <div className="grid grid-cols-3 gap-3 mb-8">
         {[
-          [span_1](start_span){ icon: Users, label: 'Total Team', value: stats.totalInvites },[span_1](end_span)
-          [span_2](start_span){ icon: Zap, label: 'Active Refs', value: stats.activeUsers },[span_2](end_span)
-          [span_3](start_span){ icon: TrendingUp, label: 'Earned', value: `৳${stats.totalCommission}` },[span_3](end_span)
+          { icon: Users, label: 'Total Team', value: stats.totalInvites },
+          { icon: Zap, label: 'Active Refs', value: stats.activeUsers },
+          { icon: TrendingUp, label: 'Earned', value: `৳${stats.totalCommission}` },
         ].map((s, i) => (
           <div key={i} className="bg-surface-1 border border-border/40 rounded-2xl p-4 text-center hover:border-gold/30 transition-colors">
             <div className="w-10 h-10 bg-gold/5 rounded-full flex items-center justify-center mx-auto mb-2">
                 <s.icon className="h-5 w-5 text-gold" />
             </div>
             <p className="font-display text-lg font-bold text-foreground mb-0.5">{s.value}</p>
-            [span_4](start_span)<p className="text-[9px] text-muted-foreground font-bold uppercase tracking-tight">{s.label}</p>[span_4](end_span)
+            <p className="text-[9px] text-muted-foreground font-bold uppercase tracking-tight">{s.label}</p>
           </div>
         ))}
       </div>
@@ -106,7 +106,7 @@ const PromotionPage = () => {
         </h3>
         <div className="space-y-6">
             {[
-                { step: "01", title: "Share Code", desc: "আপনার ইনভাইট কোড বন্ধুদের সাথে শেয়ার করুন।" },
+                { step: "01", title: "Share Code", desc: "আপনার ইনভাইট কোড বন্ধুদের সাথে শেয়ার করুন।" },
                 { step: "02", title: "They Deposit", desc: "তারা একাউন্ট খুলে যেকোনো অংক ডিপোজিট করলেই হবে।" },
                 { step: "03", title: "Get 30% Cash", desc: "ডিপোজিটের ৩০% টাকা সরাসরি আপনার ব্যালেন্সে যোগ হবে।" },
             ].map((item, idx) => (
@@ -130,7 +130,7 @@ const PromotionPage = () => {
             <span className="text-[10px] text-muted-foreground">View All</span>
         </div>
         <div className="bg-surface-2 border border-border/20 rounded-2xl p-8 text-center">
-            <p className="text-xs text-muted-foreground italic">কোনো রিসেন্ট কমিশন হিস্ট্রি পাওয়া যায়নি</p>
+            <p className="text-xs text-muted-foreground italic">কোনো রিসেন্ট কমিশন হিস্ট্রি পাওয়া যায়নি</p>
         </div>
       </div>
 
@@ -138,12 +138,12 @@ const PromotionPage = () => {
       <div className="bg-gradient-to-r from-neon-green/10 to-transparent border-l-4 border-neon-green rounded-r-2xl p-5 mb-4">
         <p className="text-xs text-foreground font-bold mb-1">💡 Pro Affiliate Tip:</p>
         <p className="text-[11px] text-muted-foreground leading-relaxed">
-            আপনার রেফারেল যতবার ডিপোজিট করবে, আপনি প্রতিবারই কমিশন পাবেন। বড় টিম তৈরি করুন আর ঘরে বসে আয় করুন!
+            আপনার রেফারেল যতবার ডিপোজিট করবে, আপনি প্রতিবারই কমিশন পাবেন। বড় টিম তৈরি করুন আর ঘরে বসে আয় করুন!
         </p>
       </div>
     </div>
   );
 };
 
-export default PromotionPage;
+export default AuthContext.tsx;
         
