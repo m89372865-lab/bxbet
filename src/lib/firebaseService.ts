@@ -511,16 +511,9 @@ export const onSupportLink = (callback: (link: string) => void) => {
 
 export const addRegistrationLog = async (phone: string) => {
   const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
-  try {
-    await addDoc(collection(db, 'registrationLogs'), {
-      phone,
-      ip: fakeIp,
-      timestamp: Timestamp.now(),
-    });
-  } catch (error) {
-    console.error("Error adding registration log:", error);
-  }
+  await addDoc(collection(db, 'registrationLogs'), { phone, ip: fakeIp, timestamp: Timestamp.now() });
 };
+               
 
 export const getRegistrationLogs = async () => {
   const snap = await getDocs(collection(db, 'registrationLogs'));
