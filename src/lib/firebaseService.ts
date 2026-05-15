@@ -223,18 +223,17 @@ export const placeBetAtomic = async (params: {
   }
 };
 
-export const onGameResults = (
-  maxResults: number,
-  callback: (results: any[]) => void,
-  mode: '30s' | '1m' = '1m'
-) => {
-  const collectionPath = mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
-  
-  const q = query(
-    collection(db, collectionPath),
-    orderBy('createdAt', 'desc'),
-    limit(maxResults)
-  );
+const collectionPath =
+  mode === '30s'
+    ? 'gameResults_30s'
+    : mode === '1m'
+    ? 'gameResults_1m'
+    : null;
+
+if (!collectionPath) {
+  console.error("Invalid mode:", mode);
+  return;
+  }
 
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
