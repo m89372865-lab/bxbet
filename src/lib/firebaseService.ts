@@ -223,6 +223,17 @@ export const placeBetAtomic = async (params: {
   }
 };
 
+// MISSING FUNCTIONS (ADDED FOR FIX)
+export const getBetsByPeriod = async (period: string) => {
+  const q = query(collection(db, 'bets'), where('period', '==', period));
+  const snap = await getDocs(q);
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+};
+
+export const updateBet = async (betId: string, data: any) => {
+  await updateDoc(doc(db, 'bets', betId), data);
+};
+
 export const requestWithdrawalAtomic = async (params: {
   userId: string;
   userPhone?: string;
@@ -489,4 +500,4 @@ export const getGameState = async () => {
 export const updateGameState = async (data: Record<string, any>) => {
   await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
 };
-                                        
+                  
