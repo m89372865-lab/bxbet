@@ -228,11 +228,11 @@ export const onGameResults = (
   callback: (results: any[]) => void,
   mode: '30s' | '1m' = '1m'
 ) => {
-  // পাথ যেন কখনোই খালি না হয় তার জন্য নিশ্চিত সমাধান
-  const collectionPath = mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
+  // পাথ যেন কখনো খালি না থাকে তাই সরাসরি হার্ডকোড করা হয়েছে
+  const collectionName = mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
 
   const q = query(
-    collection(db, collectionPath),
+    collection(db, collectionName),
     orderBy('createdAt', 'desc'),
     limit(maxResults)
   );
@@ -243,6 +243,11 @@ export const onGameResults = (
     console.error("Firebase Listener Error:", error);
   });
 };
+
+export const updateBet = async (betId: string, data: any) => {
+  await updateDoc(doc(db, 'bets', betId), data);
+};
+          
           
     
                                       
