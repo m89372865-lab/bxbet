@@ -223,17 +223,19 @@ export const placeBetAtomic = async (params: {
   }
 };
 
-const collectionPath =
-  mode === '30s'
-    ? 'gameResults_30s'
-    : mode === '1m'
-    ? 'gameResults_1m'
-    : null;
+export const onGameResults = (
+  maxResults: number,
+  callback: (results: any[]) => void,
+  mode: '30s' | '1m' = '1m'
+) => {
+  // পাথ যেন কখনোই খালি না হয় তার জন্য নিশ্চিত সমাধান
+  const collectionPath = mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
 
-if (!collectionPath) {
-  console.error("Invalid mode:", mode);
-  return;
-  }
+  const q = query(
+    collection(db, collectionPath),
+    orderBy('createdAt', 'desc'),
+    limit(maxResults)
+  );
 
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -241,9 +243,9 @@ if (!collectionPath) {
     console.error("Firebase Listener Error:", error);
   });
 };
+          
     
                                       
-
 export const updateBet = async (betId: string, data: any) => {
   await updateDoc(doc(db, 'bets', betId), data);
 };
