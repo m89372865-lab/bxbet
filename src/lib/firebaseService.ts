@@ -507,13 +507,7 @@ export const onSupportLink = (callback: (link: string) => void) => {
   });
 };
 
-
-export const addRegistrationLog = async (phone: string) => {
-  const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
-  await addDoc(collection(db, 'registrationLogs'), { phone, ip: fakeIp, timestamp: Timestamp.now() });
-};
                
-
 export const getRegistrationLogs = async () => {
   const snap = await getDocs(collection(db, 'registrationLogs'));
   return snap.docs.map(d => d.data());
