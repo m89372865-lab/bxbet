@@ -223,8 +223,9 @@ export const placeBetAtomic = async (params: {
   }
 };
 
-// MISSING FUNCTIONS (ADDED FOR FIX)
-export const getBetsByPeriod = async (period: string) => {
+// ২২৭ নম্বর লাইনের আশেপাশেই পাবেন
+export const getBetsByPeriod = async (period: string, mode: '30s' | '1m' = '1m') => {
+  // পাথ যেন খালি না থাকে তাই mode ডিফল্টভাবে '1m' রাখা হয়েছে
   const q = query(collection(db, 'bets'), where('period', '==', period));
   const snap = await getDocs(q);
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
