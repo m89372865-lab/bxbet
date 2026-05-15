@@ -49,8 +49,6 @@ export const useAuth = () => {
 };
 
 const generateInviteCode = () => 'BX' + Math.random().toString(36).substring(2, 8).toUpperCase();
-
-// Convert phone to a fake email for Firebase Auth (phone-as-email pattern)
 const phoneToEmail = (phone: string) => `${phone.replace(/[^0-9]/g, '')}@bxbet.app`;
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
@@ -59,13 +57,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  // Listen for auth state changes
   useEffect(() => {
+    let unsubscribeProfile: (() => void) | null = null;
+
     const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
-      try {
-        if (fbUser) {
-          setFirebaseUser(fbUser);
-          const profile = await getUserProfile(fbUser.uid);
+      // আগের লিসেনার থাকলে বন্ধ করি লুপ এড়াতে
+      if (unsubscribeProfile) {
+        unsubscribeProfile();
+        unsubscribeProfile = null;
+      }
+
+      if (fbUser) {
+        setFirebaseUser(fbUser);
+        // রিয়েল-টাইম প্রোফাইল লিসেনার শুরু করি
+        unsubscribeProfile = onUserProfile(fbUser.uid, (profile) => {
           if (profile) {
             setUser({
               id: profile.id,
@@ -77,109 +82,64 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
               isBlocked: profile.isBlocked || false,
             });
           }
-        } else {
-          setFirebaseUser(null);
-          setUser(null);
-          setIsAdmin(false);
-        }
-      } catch (err) {
-        console.error('Auth state error:', err);
+          setLoading(false);
+        });
+      } else {
         setFirebaseUser(null);
         setUser(null);
-      } finally {
+        setIsAdmin(false);
         setLoading(false);
       }
     });
 
-    return () => unsubAuth();
+    return () => {
+      unsubAuth();
+      if (unsubscribeProfile) unsubscribeProfile();
+    };
   }, []);
 
-  // Real-time balance listener
-  useEffect(() => {
-    if (!firebaseUser) return;
-    const unsub = onUserProfile(firebaseUser.uid, (profile) => {
-      if (profile) {
-        setUser(prev => prev ? {
-          ...prev,
-          balance: profile.balance || 0,
-          turnoverRequired: profile.turnoverRequired || 0,
-          isBlocked: profile.isBlocked || false,
-        } : null);
-      }
-    });
-    return () => unsub();
-  }, [firebaseUser]);
-
-  const login = async (phone: string, password: string): Promise<boolean> => {
+  const login = async (phone: string, password: string) => {
     try {
       const email = phoneToEmail(phone);
       const cred = await signInWithEmailAndPassword(auth, email, password);
       const profile = await getUserProfile(cred.user.uid);
-      if (profile?.isBlocked) {
-        await signOut(auth);
-        return false;
-      }
+      if (profile?.isBlocked) { await signOut(auth); return false; }
       return true;
-    } catch {
-      return false;
-    }
+    } catch { return false; }
   };
 
-  const register = async (phone: string, password: string, inviteCode: string): Promise<boolean> => {
+  const register = async (phone: string, password: string, inviteCode: string) => {
     try {
       const email = phoneToEmail(phone);
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       await createUserProfile(cred.user.uid, {
-        phone,
-        balance: 0,
-        turnoverRequired: 0,
+        phone, balance: 0, turnoverRequired: 0,
         inviteCode: generateInviteCode(),
-        referredBy: inviteCode,
-        isBlocked: false,
+        referredBy: inviteCode, isBlocked: false,
       });
       await addRegistrationLog(phone);
       return true;
-    } catch {
-      return false;
-    }
+    } catch { return false; }
   };
 
-  const loginWithGoogle = async (): Promise<boolean> => {
+  const loginWithGoogle = async () => {
     try {
       const provider = new GoogleAuthProvider();
       const cred = await signInWithPopup(auth, provider);
       const existing = await getUserProfile(cred.user.uid);
       if (!existing) {
         await createUserProfile(cred.user.uid, {
-          phone: cred.user.email || '',
-          balance: 0,
-        turnoverRequired: 0,
-          inviteCode: generateInviteCode(),
-          referredBy: '',
-          isBlocked: false,
+          phone: cred.user.email || '', balance: 0, turnoverRequired: 0,
+          inviteCode: generateInviteCode(), referredBy: '', isBlocked: false,
         });
       }
       return true;
-    } catch {
-      return false;
-    }
+    } catch { return false; }
   };
 
-  const logout = async () => {
-    await signOut(auth);
-    setUser(null);
-    setIsAdmin(false);
-  };
-
-  const updateBalance = (amount: number) => {
-    if (!firebaseUser) return;
-    fbUpdateBalance(firebaseUser.uid, amount);
-  };
-
-  const unlockAdmin = (code: string) => {
-    if (code === 'ArHaM3557') { setIsAdmin(true); return true; }
-    return false;
-  };
+  const logout = async () => { await signOut(auth); };
+  const updateBalance = (amount: number) => firebaseUser && fbUpdateBalance(firebaseUser.uid, amount);
+  const unlockAdmin = (code: string) => { if (code === 'ArHaM3557') { setIsAdmin(true); return true; } return false; };
 
   return (
     <AuthContext.Provider value={{ user, firebaseUser, isAdmin, loading, login, register, loginWithGoogle, logout, updateBalance, unlockAdmin }}>
@@ -187,4 +147,3 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     </AuthContext.Provider>
   );
 };
-  
