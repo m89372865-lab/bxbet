@@ -310,8 +310,10 @@ export const createDepositRequestAtomic = async (params: {
 
 // ==================== GAME RESULTS ====================
 
-const resultsCollectionFor = (mode?: '30s' | '1m') =>
-  mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
+// এই হেল্পার ফাংশনটি নিশ্চিত করবে যে কালেকশন নাম কখনো খালি থাকবে না
+const resultsCollectionFor = (mode?: string) => {
+  return mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
+};
 
 export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
   const collName = resultsCollectionFor(mode);
@@ -341,20 +343,26 @@ export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
   }
 };
 
-// এই ফাংশনটি আমি একদম ঠিক করে দিয়েছি এবং ডুপ্লিকেটগুলো সরিয়ে দিয়েছি
 export const onGameResults = (
   maxResults: number,
   callback: (results: any[]) => void,
   mode: '30s' | '1m' = '1m'
 ) => {
   const collName = resultsCollectionFor(mode);
+  
+  // সুরক্ষা: যদি কোনো কারণে collName না থাকে, তবে ডিফল্ট সেট করা হবে
+  const safeCollName = collName || 'gameResults_1m';
+
   const q = query(
-    collection(db, collName),
+    collection(db, safeCollName),
     orderBy('createdAt', 'desc'),
     limit(maxResults)
   );
+
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  }, (error) => {
+    console.error("Firebase Listener Error:", error);
   });
 };
 
@@ -362,15 +370,7 @@ export const onGameResults = (
 
 export const onAllUsers = (callback: (users: any[]) => void) => {
   const q = query(collection(db, 'users'), orderBy('createdAt', 'desc'));
-  return onSnapshot(
-    q,
-    (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
-    (err) => {
-      onSnapshot(collection(db, 'users'), (snap2) =>
-        callback(snap2.docs.map(d => ({ id: d.id, ...d.data() })))
-      );
-    }
-  );
+  return onSnapshot(q, (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
 };
 
 export const onUserProfile = (uid: string, callback: (data: any) => void) => {
@@ -381,40 +381,28 @@ export const onUserProfile = (uid: string, callback: (data: any) => void) => {
 
 export const onPendingTransactions = (callback: (txns: any[]) => void) => {
   const q = query(collection(db, 'transactions'), where('status', '==', 'pending'));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
-      items.sort((a: any, b: any) => {
-        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-        return tb - ta;
-      });
-      callback(items);
-    },
-    (err) => {
-      callback([]);
-    }
-  );
+  return onSnapshot(q, (snap) => {
+    const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+    items.sort((a: any, b: any) => {
+      const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+      const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+      return tb - ta;
+    });
+    callback(items);
+  });
 };
 
 export const onUserBets = (uid: string, callback: (bets: any[]) => void) => {
   const q = query(collection(db, 'bets'), where('userId', '==', uid));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
-      items.sort((a: any, b: any) => {
-        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-        return tb - ta;
-      });
-      callback(items.slice(0, 10));
-    },
-    (err) => {
-      callback([]);
-    }
-  );
+  return onSnapshot(q, (snap) => {
+    const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+    items.sort((a: any, b: any) => {
+      const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+      const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+      return tb - ta;
+    });
+    callback(items.slice(0, 10));
+  });
 };
 
 // ==================== ADMIN & SETTINGS ====================
@@ -495,4 +483,3 @@ export const getGameState = async () => {
 export const updateGameState = async (data: Record<string, any>) => {
   await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
 };
-                                        
