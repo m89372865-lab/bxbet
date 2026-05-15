@@ -78,6 +78,7 @@ export const updateUserBalance = async (uid: string, amount: number) => {
 
 export const addRegistrationLog = async (phone: string) => {
   const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
+  // কালেকশন নেম সরাসরি স্ট্রিং করে দেওয়া হয়েছে যেন কখনো খালি না থাকে
   await addDoc(collection(db, 'registrationLogs'), {
     phone,
     ip: fakeIp,
@@ -310,13 +311,13 @@ export const createDepositRequestAtomic = async (params: {
 
 // ==================== GAME RESULTS ====================
 
-// এই হেল্পার ফাংশনটি নিশ্চিত করবে যে কালেকশন নাম কখনো খালি থাকবে না
-const resultsCollectionFor = (mode?: string) => {
+// হেল্পার ফাংশন যা নিশ্চিত করবে যে কালেকশন পাথ কখনো খালি হবে না
+const getResultsColl = (mode?: string) => {
   return mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
 };
 
 export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
-  const collName = resultsCollectionFor(mode);
+  const collName = getResultsColl(mode);
   const id = String(result.period);
   const ref = doc(db, collName, id);
 
@@ -343,18 +344,15 @@ export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
   }
 };
 
+// ডুপ্লিকেট ফাংশন সরিয়ে একটি ফিক্সড ফাংশন রাখা হয়েছে
 export const onGameResults = (
   maxResults: number,
   callback: (results: any[]) => void,
   mode: '30s' | '1m' = '1m'
 ) => {
-  const collName = resultsCollectionFor(mode);
-  
-  // সুরক্ষা: যদি কোনো কারণে collName না থাকে, তবে ডিফল্ট সেট করা হবে
-  const safeCollName = collName || 'gameResults_1m';
-
+  const collName = getResultsColl(mode);
   const q = query(
-    collection(db, safeCollName),
+    collection(db, collName),
     orderBy('createdAt', 'desc'),
     limit(maxResults)
   );
@@ -362,7 +360,7 @@ export const onGameResults = (
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
   }, (error) => {
-    console.error("Firebase Listener Error:", error);
+    console.error("Listener failed:", error);
   });
 };
 
@@ -374,6 +372,7 @@ export const onAllUsers = (callback: (users: any[]) => void) => {
 };
 
 export const onUserProfile = (uid: string, callback: (data: any) => void) => {
+  if (!uid) return () => {};
   return onSnapshot(doc(db, 'users', uid), (snap) => {
     if (snap.exists()) callback({ id: snap.id, ...snap.data() });
   });
@@ -393,6 +392,7 @@ export const onPendingTransactions = (callback: (txns: any[]) => void) => {
 };
 
 export const onUserBets = (uid: string, callback: (bets: any[]) => void) => {
+  if (!uid) return () => {};
   const q = query(collection(db, 'bets'), where('userId', '==', uid));
   return onSnapshot(q, (snap) => {
     const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
