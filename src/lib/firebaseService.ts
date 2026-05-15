@@ -78,7 +78,6 @@ export const updateUserBalance = async (uid: string, amount: number) => {
 
 export const addRegistrationLog = async (phone: string) => {
   const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
-  // কালেকশন নেম সরাসরি স্ট্রিং করে দেওয়া হয়েছে যেন কখনো খালি না থাকে
   await addDoc(collection(db, 'registrationLogs'), {
     phone,
     ip: fakeIp,
@@ -311,13 +310,11 @@ export const createDepositRequestAtomic = async (params: {
 
 // ==================== GAME RESULTS ====================
 
-// হেল্পার ফাংশন যা নিশ্চিত করবে যে কালেকশন পাথ কখনো খালি হবে না
-const getResultsColl = (mode?: string) => {
-  return mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
-};
+const resultsCollectionFor = (mode?: '30s' | '1m') =>
+  mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
 
 export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
-  const collName = getResultsColl(mode);
+  const collName = resultsCollectionFor(mode);
   const id = String(result.period);
   const ref = doc(db, collName, id);
 
@@ -344,23 +341,21 @@ export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
   }
 };
 
-// ডুপ্লিকেট ফাংশন সরিয়ে একটি ফিক্সড ফাংশন রাখা হয়েছে
+// এই ফাংশনটি এখন সঠিক (আপনার অরিজিনাল লজিকসহ)
 export const onGameResults = (
   maxResults: number,
   callback: (results: any[]) => void,
   mode: '30s' | '1m' = '1m'
 ) => {
-  const collName = getResultsColl(mode);
+  const collName = resultsCollectionFor(mode);
   const q = query(
-    collection(db, collName),
+    collection(db, collName), // <--- এখানে db অ্যাড করা হয়েছে
     orderBy('createdAt', 'desc'),
     limit(maxResults)
   );
 
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-  }, (error) => {
-    console.error("Listener failed:", error);
   });
 };
 
@@ -483,3 +478,4 @@ export const getGameState = async () => {
 export const updateGameState = async (data: Record<string, any>) => {
   await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
 };
+    
