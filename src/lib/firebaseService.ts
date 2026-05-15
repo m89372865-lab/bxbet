@@ -507,7 +507,6 @@ export const onSupportLink = (callback: (link: string) => void) => {
   });
 };
 
-// ==================== REGISTRATION LOGS ====================
 
 export const addRegistrationLog = async (phone: string) => {
   const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
