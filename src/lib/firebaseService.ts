@@ -242,6 +242,7 @@ export const onGameResults = (
     console.error("Firebase Listener Error:", error);
   });
 };
+    
                                       
 
 export const updateBet = async (betId: string, data: any) => {
