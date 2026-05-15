@@ -223,42 +223,6 @@ export const placeBetAtomic = async (params: {
   }
 };
 
-export const onGameResults = (
-  maxResults: number,
-  callback: (results: any[]) => void,
-  mode: '30s' | '1m' = '1m'
-) => {
-  const collectionName = mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
-
-  // 🛑 SAFETY CHECK (IMPORTANT)
-  if (!db) {
-    console.error("Firebase DB is not initialized");
-    return () => {};
-  }
-
-  if (!collectionName) {
-    console.error("Collection name is empty");
-    return () => {};
-  }
-
-  const q = query(
-    collection(db, collectionName),
-    orderBy('createdAt', 'desc'),
-    limit(maxResults)
-  );
-
-  return onSnapshot(
-    q,
-    (snap) => {
-      callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    },
-    (error) => {
-      console.error("Firebase Listener Error:", error);
-    }
-  );
-};
-
-                                      
 export const updateBet = async (betId: string, data: any) => {
   await updateDoc(doc(db, 'bets', betId), data);
 };
@@ -377,18 +341,33 @@ export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
   }
 };
 
+/**
+ * Optimized Game Results Listener
+ * This function is fixed to never have an empty collection path.
+ */
 export const onGameResults = (
   maxResults: number,
   callback: (results: any[]) => void,
   mode: '30s' | '1m' = '1m'
 ) => {
+  // Ensure the collection path is valid
+  const collectionName = resultsCollectionFor(mode);
+
+  if (!db || !collectionName) {
+    console.error("Firebase DB or Collection Name missing");
+    return () => {};
+  }
+
   const q = query(
-    collection(resultsCollectionFor(mode)),
+    collection(db, collectionName),
     orderBy('createdAt', 'desc'),
     limit(maxResults)
   );
+
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  }, (error) => {
+    console.error("Firebase Listener Error:", error);
   });
 };
 
@@ -529,4 +508,4 @@ export const getGameState = async () => {
 export const updateGameState = async (data: Record<string, any>) => {
   await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
 };
-                  
+  
