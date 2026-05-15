@@ -223,13 +223,26 @@ export const placeBetAtomic = async (params: {
   }
 };
 
-// ২২৭ নম্বর লাইনের আশেপাশেই পাবেন
-export const getBetsByPeriod = async (period: string, mode: '30s' | '1m' = '1m') => {
-  // পাথ যেন খালি না থাকে তাই mode ডিফল্টভাবে '1m' রাখা হয়েছে
-  const q = query(collection(db, 'bets'), where('period', '==', period));
-  const snap = await getDocs(q);
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+export const onGameResults = (
+  maxResults: number,
+  callback: (results: any[]) => void,
+  mode: '30s' | '1m' = '1m'
+) => {
+  const collectionPath = mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
+  
+  const q = query(
+    collection(db, collectionPath),
+    orderBy('createdAt', 'desc'),
+    limit(maxResults)
+  );
+
+  return onSnapshot(q, (snap) => {
+    callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  }, (error) => {
+    console.error("Firebase Listener Error:", error);
+  });
 };
+                                      
 
 export const updateBet = async (betId: string, data: any) => {
   await updateDoc(doc(db, 'bets', betId), data);
