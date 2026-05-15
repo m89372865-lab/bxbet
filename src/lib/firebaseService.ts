@@ -507,22 +507,26 @@ export const onSupportLink = (callback: (link: string) => void) => {
   });
 };
 
-// ==================== REGISTRATION LOGS (Anti-Fraud) ====================
+// ==================== REGISTRATION LOGS ====================
 
 export const addRegistrationLog = async (phone: string) => {
-  // IP ট্র্যাকিং এর জন্য ডামি ফাংশনালিটি (সিকিউরিটির জন্য রাখা হয়েছে)
   const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
-  await addDoc(collection(db, 'registrationLogs'), {
-    phone,
-    ip: fakeIp,
-    timestamp: Timestamp.now(),
-  });
+  try {
+    await addDoc(collection(db, 'registrationLogs'), {
+      phone,
+      ip: fakeIp,
+      timestamp: Timestamp.now(),
+    });
+  } catch (error) {
+    console.error("Error adding registration log:", error);
+  }
 };
 
 export const getRegistrationLogs = async () => {
   const snap = await getDocs(collection(db, 'registrationLogs'));
   return snap.docs.map(d => d.data());
 };
+               
 
 // ==================== GAME STATE ====================
 
