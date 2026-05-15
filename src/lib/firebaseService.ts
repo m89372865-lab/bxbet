@@ -29,7 +29,7 @@ const getUserIdByInviteCode = async (inviteCode: string) => {
   return snap.empty ? null : snap.docs[0].id;
 };
 
-// ==================== USERS ====================
+// ==================== USERS & LOGS ====================
 
 export const createUserProfile = async (uid: string, data: {
   phone: string;
@@ -52,7 +52,6 @@ export const createUserProfile = async (uid: string, data: {
     }
   });
 
-  // যদি রেফারেল কোড থাকে, তবে ইনভাইটারের ইনভাইট সংখ্যা ১ বাড়ানো
   if (data.referredBy) {
     const referrerId = await getUserIdByInviteCode(data.referredBy);
     if (referrerId) {
@@ -70,6 +69,26 @@ export const getUserProfile = async (uid: string): Promise<any | null> => {
 
 export const updateUserProfile = async (uid: string, data: Record<string, any>) => {
   await updateDoc(doc(db, 'users', uid), data);
+};
+
+export const updateUserBalance = async (uid: string, amount: number) => {
+  await updateDoc(doc(db, 'users', uid), { 
+    balance: increment(amount) 
+  });
+};
+
+export const onUserProfile = (uid: string, callback: (data: any) => void) => {
+  return onSnapshot(doc(db, 'users', uid), (snap) => {
+    if (snap.exists()) callback({ id: snap.id, ...snap.data() });
+  });
+};
+
+export const addRegistrationLog = async (phone: string) => {
+  await addDoc(collection(db, 'logs'), {
+    type: 'registration',
+    phone,
+    timestamp: Timestamp.now()
+  });
 };
 
 
