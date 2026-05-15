@@ -61,7 +61,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     let unsubscribeProfile: (() => void) | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
-      // আগের লিসেনার থাকলে বন্ধ করি লুপ এড়াতে
+      // Cleanup previous listener to prevent leaks
       if (unsubscribeProfile) {
         unsubscribeProfile();
         unsubscribeProfile = null;
@@ -69,7 +69,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       if (fbUser) {
         setFirebaseUser(fbUser);
-        // রিয়েল-টাইম প্রোফাইল লিসেনার শুরু করি
+        
+        // Start single real-time listener for user profile
         unsubscribeProfile = onUserProfile(fbUser.uid, (profile) => {
           if (profile) {
             setUser({
@@ -103,7 +104,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const email = phoneToEmail(phone);
       const cred = await signInWithEmailAndPassword(auth, email, password);
       const profile = await getUserProfile(cred.user.uid);
-      if (profile?.isBlocked) { await signOut(auth); return false; }
+      if (profile?.isBlocked) {
+        await signOut(auth);
+        return false;
+      }
       return true;
     } catch { return false; }
   };
@@ -113,9 +117,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const email = phoneToEmail(phone);
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       await createUserProfile(cred.user.uid, {
-        phone, balance: 0, turnoverRequired: 0,
+        phone,
+        balance: 0,
+        turnoverRequired: 0,
         inviteCode: generateInviteCode(),
-        referredBy: inviteCode, isBlocked: false,
+        referredBy: inviteCode,
+        isBlocked: false,
       });
       await addRegistrationLog(phone);
       return true;
@@ -129,17 +136,33 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const existing = await getUserProfile(cred.user.uid);
       if (!existing) {
         await createUserProfile(cred.user.uid, {
-          phone: cred.user.email || '', balance: 0, turnoverRequired: 0,
-          inviteCode: generateInviteCode(), referredBy: '', isBlocked: false,
+          phone: cred.user.email || '',
+          balance: 0,
+          turnoverRequired: 0,
+          inviteCode: generateInviteCode(),
+          referredBy: '',
+          isBlocked: false,
         });
       }
       return true;
     } catch { return false; }
   };
 
-  const logout = async () => { await signOut(auth); };
-  const updateBalance = (amount: number) => firebaseUser && fbUpdateBalance(firebaseUser.uid, amount);
-  const unlockAdmin = (code: string) => { if (code === 'ArHaM3557') { setIsAdmin(true); return true; } return false; };
+  const logout = async () => {
+    await signOut(auth);
+  };
+
+  const updateBalance = (amount: number) => {
+    if (firebaseUser) fbUpdateBalance(firebaseUser.uid, amount);
+  };
+
+  const unlockAdmin = (code: string) => {
+    if (code === 'ArHaM3557') {
+      setIsAdmin(true);
+      return true;
+    }
+    return false;
+  };
 
   return (
     <AuthContext.Provider value={{ user, firebaseUser, isAdmin, loading, login, register, loginWithGoogle, logout, updateBalance, unlockAdmin }}>
