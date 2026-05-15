@@ -228,8 +228,18 @@ export const onGameResults = (
   callback: (results: any[]) => void,
   mode: '30s' | '1m' = '1m'
 ) => {
-  // পাথ যেন কখনো খালি না থাকে তাই সরাসরি হার্ডকোড করা হয়েছে
   const collectionName = mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
+
+  // 🛑 SAFETY CHECK (IMPORTANT)
+  if (!db) {
+    console.error("Firebase DB is not initialized");
+    return () => {};
+  }
+
+  if (!collectionName) {
+    console.error("Collection name is empty");
+    return () => {};
+  }
 
   const q = query(
     collection(db, collectionName),
@@ -237,19 +247,17 @@ export const onGameResults = (
     limit(maxResults)
   );
 
-  return onSnapshot(q, (snap) => {
-    callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-  }, (error) => {
-    console.error("Firebase Listener Error:", error);
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    },
+    (error) => {
+      console.error("Firebase Listener Error:", error);
+    }
+  );
 };
 
-export const updateBet = async (betId: string, data: any) => {
-  await updateDoc(doc(db, 'bets', betId), data);
-};
-          
-          
-    
                                       
 export const updateBet = async (betId: string, data: any) => {
   await updateDoc(doc(db, 'bets', betId), data);
