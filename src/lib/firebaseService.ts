@@ -223,6 +223,56 @@ export const placeBetAtomic = async (params: {
   }
 };
 
+
+
+// ==================== GAME RESULTS ====================
+// Separate Firestore collections per mode so 30s and 1m histories never mix.
+const resultsCollectionFor = (mode?: '30s' | '1m') =>
+  mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
+
+export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
+  const collName = resultsCollectionFor(mode);
+  // Deterministic doc id from period prevents duplicate writes from multiple clients
+  const id = String(result.period);
+  const ref = doc(db, collName, id);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (snap.exists()) throw new Error('ALREADY_EXISTS');
+      tx.set(ref, { ...result, mode, createdAt: Timestamp.now() });
+    });
+  } catch (e: any) {
+    if (e?.message === 'ALREADY_EXISTS') return false;
+    throw e;
+  }
+  // FIFO cleanup: keep only latest 10 results per mode
+  try {
+    const old = await getDocs(query(collection(db, collName), orderBy('createdAt', 'desc')));
+    const toDelete = old.docs.slice(10);
+    if (toDelete.length) {
+      const batch = writeBatch(db);
+      toDelete.forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    }
+  } catch (err) { console.warn('gameResults cleanup failed', err); }
+  return true;
+};
+
+export const onGameResults = (
+  maxResults: number,
+  callback: (results: any[]) => void,
+  mode: '30s' | '1m' = '1m'
+) => {
+  const q = query(
+    collection(db, resultsCollectionFor(mode)),
+    orderBy('createdAt', 'desc'),
+    limit(maxResults)
+  );
+  return onSnapshot(q, (snap) => {
+    callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  });
+};
+                                      
 export const updateBet = async (betId: string, data: any) => {
   await updateDoc(doc(db, 'bets', betId), data);
 };
@@ -341,19 +391,16 @@ export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
   }
 };
 
-// এই ফাংশনটি এখন সঠিক (আপনার অরিজিনাল লজিকসহ)
 export const onGameResults = (
   maxResults: number,
   callback: (results: any[]) => void,
   mode: '30s' | '1m' = '1m'
 ) => {
-  const collName = resultsCollectionFor(mode);
   const q = query(
-    collection(db, collName), // <--- এখানে db অ্যাড করা হয়েছে
+    collection(resultsCollectionFor(mode)),
     orderBy('createdAt', 'desc'),
     limit(maxResults)
   );
-
   return onSnapshot(q, (snap) => {
     callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
   });
@@ -363,11 +410,18 @@ export const onGameResults = (
 
 export const onAllUsers = (callback: (users: any[]) => void) => {
   const q = query(collection(db, 'users'), orderBy('createdAt', 'desc'));
-  return onSnapshot(q, (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+  return onSnapshot(
+    q,
+    (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    (err) => {
+      onSnapshot(collection(db, 'users'), (snap2) =>
+        callback(snap2.docs.map(d => ({ id: d.id, ...d.data() })))
+      );
+    }
+  );
 };
 
 export const onUserProfile = (uid: string, callback: (data: any) => void) => {
-  if (!uid) return () => {};
   return onSnapshot(doc(db, 'users', uid), (snap) => {
     if (snap.exists()) callback({ id: snap.id, ...snap.data() });
   });
@@ -375,29 +429,40 @@ export const onUserProfile = (uid: string, callback: (data: any) => void) => {
 
 export const onPendingTransactions = (callback: (txns: any[]) => void) => {
   const q = query(collection(db, 'transactions'), where('status', '==', 'pending'));
-  return onSnapshot(q, (snap) => {
-    const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
-    items.sort((a: any, b: any) => {
-      const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-      const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-      return tb - ta;
-    });
-    callback(items);
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+      items.sort((a: any, b: any) => {
+        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+        return tb - ta;
+      });
+      callback(items);
+    },
+    (err) => {
+      callback([]);
+    }
+  );
 };
 
 export const onUserBets = (uid: string, callback: (bets: any[]) => void) => {
-  if (!uid) return () => {};
   const q = query(collection(db, 'bets'), where('userId', '==', uid));
-  return onSnapshot(q, (snap) => {
-    const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
-    items.sort((a: any, b: any) => {
-      const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
-      const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
-      return tb - ta;
-    });
-    callback(items.slice(0, 10));
-  });
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+      items.sort((a: any, b: any) => {
+        const ta = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+        const tb = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+        return tb - ta;
+      });
+      callback(items.slice(0, 10));
+    },
+    (err) => {
+      callback([]);
+    }
+  );
 };
 
 // ==================== ADMIN & SETTINGS ====================
@@ -478,4 +543,5 @@ export const getGameState = async () => {
 export const updateGameState = async (data: Record<string, any>) => {
   await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
 };
-    
+
+                                        
