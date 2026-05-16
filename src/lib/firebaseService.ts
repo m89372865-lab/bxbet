@@ -224,7 +224,6 @@ export const placeBetAtomic = async (params: {
 };
 
 
-
 // ==================== GAME RESULTS ====================
 // Separate Firestore collections per mode so 30s and 1m histories never mix.
 const resultsCollectionFor = (mode?: '30s' | '1m') =>
@@ -232,7 +231,6 @@ const resultsCollectionFor = (mode?: '30s' | '1m') =>
 
 export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
   const collName = resultsCollectionFor(mode);
-  // Deterministic doc id from period prevents duplicate writes from multiple clients
   const id = String(result.period);
   const ref = doc(db, collName, id);
   try {
@@ -245,7 +243,6 @@ export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
     if (e?.message === 'ALREADY_EXISTS') return false;
     throw e;
   }
-  // FIFO cleanup: keep only latest 10 results per mode
   try {
     const old = await getDocs(query(collection(db, collName), orderBy('createdAt', 'desc')));
     const toDelete = old.docs.slice(10);
@@ -358,13 +355,13 @@ export const createDepositRequestAtomic = async (params: {
   }
 };
 
-// ==================== GAME RESULTS ====================
+// ==================== GAME RESULTS (SECOND BLOCK FIXED) ====================
 
-const resultsCollectionFor = (mode?: '30s' | '1m') =>
+const resultsCollectionForSecond = (mode?: '30s' | '1m') =>
   mode === '30s' ? 'gameResults_30s' : 'gameResults_1m';
 
-export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
-  const collName = resultsCollectionFor(mode);
+export const addGameResultSecond = async (result: any, mode: '30s' | '1m' = '1m') => {
+  const collName = resultsCollectionForSecond(mode);
   const id = String(result.period);
   const ref = doc(db, collName, id);
 
@@ -391,13 +388,13 @@ export const addGameResult = async (result: any, mode: '30s' | '1m' = '1m') => {
   }
 };
 
-export const onGameResults = (
+export const onGameResultsSecond = (
   maxResults: number,
   callback: (results: any[]) => void,
   mode: '30s' | '1m' = '1m'
 ) => {
   const q = query(
-    collection(resultsCollectionFor(mode)),
+    collection(db, resultsCollectionForSecond(mode)), // <--- এখানে db যুক্ত করে নিরাপদ করা হলো
     orderBy('createdAt', 'desc'),
     limit(maxResults)
   );
@@ -543,5 +540,3 @@ export const getGameState = async () => {
 export const updateGameState = async (data: Record<string, any>) => {
   await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
 };
-
-                                        
