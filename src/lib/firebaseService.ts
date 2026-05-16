@@ -18,6 +18,7 @@ import {
   increment,
   runTransaction,
   startAfter,
+  serverTimestamp,
 } from 'firebase/firestore';
 
 // ==================== REFERRAL HELPER (নতুন যোগ করা হয়েছে) ====================
@@ -573,4 +574,13 @@ export const onSupportLink = (callback: (link: string) => void) => {
 export const addRegistrationLog = async (phone: string) => {
   const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
   await addDoc(collection(db, 'registrationLogs'), {
-                                        
+    phone,
+    ip: fakeIp,
+    timestamp: serverTimestamp(),
+  });
+};
+
+export const getRegistrationLogs = async (): Promise<{ phone: string; ip: string }[]> => {
+  const snap = await getDocs(collection(db, 'registrationLogs'));
+  return snap.docs.map(d => d.data() as { phone: string; ip: string });
+};
