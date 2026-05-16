@@ -20,6 +20,14 @@ import {
   startAfter,
 } from 'firebase/firestore';
 
+// ==================== REFERRAL HELPER (নতুন যোগ করা হয়েছে) ====================
+const getUserIdByInviteCode = async (inviteCode: string) => {
+  if (!inviteCode) return null;
+  const q = query(collection(db, 'users'), where('inviteCode', '==', inviteCode));
+  const snap = await getDocs(q);
+  return snap.empty ? null : snap.docs[0].id;
+};
+
 // ==================== USERS ====================
 export const createUserProfile = async (uid: string, data: {
   phone: string;
@@ -29,10 +37,29 @@ export const createUserProfile = async (uid: string, data: {
   referredBy: string;
   isBlocked: boolean;
 }) => {
-  await setDoc(doc(db, 'users', uid), {
+  const userRef = doc(db, 'users', uid);
+  
+  // রেফারেল স্ট্যাটস সহ প্রোফাইল তৈরি
+  await setDoc(userRef, {
     ...data,
     createdAt: Timestamp.now(),
+    hasDeposited: false,
+    referralStats: {
+      totalInvites: 0,
+      activeUsers: 0,
+      totalCommission: 0
+    }
   });
+
+  // যদি রেফার কোড দিয়ে জয়েন করে, তবে রেফারারের টোটাল ইনভাইট +১ হবে
+  if (data.referredBy) {
+    const referrerId = await getUserIdByInviteCode(data.referredBy);
+    if (referrerId) {
+      await updateDoc(doc(db, 'users', referrerId), {
+        "referralStats.totalInvites": increment(1)
+      });
+    }
+  }
 };
 
 export const getUserProfile = async (uid: string): Promise<any | null> => {
@@ -57,14 +84,29 @@ export const creditDeposit = async (uid: string, amount: number) => {
 };
 
 // Atomic, idempotent approval of a pending transaction.
-// - Reads the transaction; if already approved/rejected, returns false (no-op).
-// - Marks the txn as approved AND credits balance + turnover (recharge) or
-//   debits balance (withdraw) inside a SINGLE Firestore transaction.
+// রেফারেল কমিশন লজিক সহ আপডেট করা হয়েছে।
 export const approveTransactionAtomic = async (
   txnId: string
 ): Promise<{ ok: boolean; reason?: string }> => {
   const txnRef = doc(db, 'transactions', txnId);
   try {
+    // ট্রানজেকশনের বাইরে থেকে ইউজারের রেফারেল তথ্য চেক করা হচ্ছে যাতে ফায়ারবেসের রুলস ব্রেক না হয়
+    const preSnap = await getDoc(txnRef);
+    if (!preSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
+    const preData: any = preSnap.data();
+    
+    let referrerRef: any = null;
+    if (preData.type === 'recharge' && preData.userId) {
+      const uSnap = await getDoc(doc(db, 'users', preData.userId));
+      if (uSnap.exists()) {
+        const uData = uSnap.data();
+        if (uData.referredBy) {
+          const rId = await getUserIdByInviteCode(uData.referredBy);
+          if (rId) referrerRef = doc(db, 'users', rId);
+        }
+      }
+    }
+
     return await runTransaction(db, async (tx) => {
       const txnSnap = await tx.get(txnRef);
       if (!txnSnap.exists()) return { ok: false, reason: 'NOT_FOUND' };
@@ -80,10 +122,22 @@ export const approveTransactionAtomic = async (
         const userSnap = await tx.get(userRef);
         if (!userSnap.exists()) return { ok: false, reason: 'USER_NOT_FOUND' };
         const u: any = userSnap.data();
+        
         tx.update(userRef, {
           balance: Math.max(0, Number(u.balance || 0)) + amount,
           turnoverRequired: Math.max(0, Number(u.turnoverRequired || 0)) + amount,
+          hasDeposited: true
         });
+
+        // রেফারার থাকলে তাকে ৩০% কমিশন দেওয়া হবে
+        if (referrerRef) {
+          const commission = amount * 0.30;
+          tx.update(referrerRef, {
+            balance: increment(commission),
+            "referralStats.totalCommission": increment(commission),
+            "referralStats.activeUsers": u.hasDeposited ? increment(0) : increment(1)
+          });
+        }
       }
       // For withdraw: balance was already deducted at request time. Just mark approved.
 
@@ -519,24 +573,4 @@ export const onSupportLink = (callback: (link: string) => void) => {
 export const addRegistrationLog = async (phone: string) => {
   const fakeIp = `192.168.${Math.floor(Math.random() * 5)}.${Math.floor(Math.random() * 255)}`;
   await addDoc(collection(db, 'registrationLogs'), {
-    phone,
-    ip: fakeIp,
-    timestamp: Timestamp.now(),
-  });
-};
-
-export const getRegistrationLogs = async () => {
-  const snap = await getDocs(collection(db, 'registrationLogs'));
-  return snap.docs.map(d => d.data());
-};
-
-// ==================== GAME STATE ====================
-export const getGameState = async () => {
-  const snap = await getDoc(doc(db, 'settings', 'gameState'));
-  return snap.exists() ? snap.data() : { periodCounter: 0 };
-};
-
-export const updateGameState = async (data: Record<string, any>) => {
-  await setDoc(doc(db, 'settings', 'gameState'), data, { merge: true });
-};
-    
+                                        
