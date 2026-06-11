@@ -48,9 +48,10 @@ const HomePage = () => {
       </button>
 
       {/* Quick Actions */}
-      <div className="grid grid-cols-3 gap-3 mb-6">
+      <div className="grid grid-cols-4 gap-3 mb-6">
         {[
           { icon: Gamepad2, label: 'Win Go', path: '/game', color: 'text-neon-green' },
+          { icon: Star, label: 'Slot', path: '/slot-game', color: 'text-gold' },
           { icon: Gift, label: 'Spin', path: '/spin', color: 'text-neon-violet' },
           { icon: Users, label: 'Invite', path: '/promotion', color: 'text-neon-violet' },
         ].map(item => (
