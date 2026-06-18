@@ -1,8 +1,5 @@
 -- 0001_create_binary_options.sql
--- Migration for Binary Options module: assets, market_ticks, trades, settlements, and helper functions/views.
-
--- NOTE: This migration creates the module tables but does not modify any existing wallet or users tables.
--- You must adapt the RPC functions below to use your project's users/wallets table names and columns.
+-- Migration for Binary Options module: assets, market_ticks, trades, settlements, audit logs, and simulator settings.
 
 BEGIN;
 
@@ -29,7 +26,7 @@ CREATE TABLE IF NOT EXISTS binary_assets (
     created_at timestamptz DEFAULT now()
 );
 
--- Seed default assets
+-- Seed default assets with provided seed prices
 INSERT INTO binary_assets (symbol, base_currency, quote_currency, min_bet, max_bet, default_payout_percent)
 SELECT * FROM (VALUES
   ('BTC/USD','BTC','USD', 1.00, 10000.00, 80.00),
@@ -92,6 +89,21 @@ CREATE TABLE IF NOT EXISTS binary_audit_logs (
     created_at timestamptz DEFAULT now()
 );
 
+-- Simulator settings (admin-tunable)
+CREATE TABLE IF NOT EXISTS binary_simulator_settings (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    key text UNIQUE NOT NULL,
+    value jsonb,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
+);
+
+-- Seed default settings
+INSERT INTO binary_simulator_settings (key, value)
+VALUES
+  ('global', jsonb_build_object('dtSeconds', 1, 'mu', 0.0, 'sigma', 0.002, 'maxBiasPerTick', 0.002, 'exposureSmoothing', 0.5, 'target_house_win_rate', 0.8))
+ON CONFLICT (key) DO NOTHING;
+
 -- A view to compute short-term exposure for pending trades by asset + interval
 CREATE OR REPLACE VIEW binary_exposures_current AS
 SELECT
@@ -105,12 +117,8 @@ FROM binary_trades
 WHERE status = 'PENDING' AND expiry_time > now() - interval '1 hour'
 GROUP BY asset_id, interval_seconds;
 
--- Template RPC to place a trade atomically.
--- IMPORTANT: adapt the wallet_balance table/columns to your project's schema.
--- The example below assumes the existence of a table `wallets(user_id uuid PRIMARY KEY, balance numeric)`.
-
--- Drop if exists (so repeated migrations can be idempotent during development)
-DROP FUNCTION IF EXISTS binary_place_trade_atomic(uuid, uuid, trade_direction, numeric, int, int, text);
+-- Template RPC to place a trade atomically. Assumes wallets(user_id uuid PRIMARY KEY, balance numeric)
+DROP FUNCTION IF EXISTS binary_place_trade_atomic(uuid, uuid, trade_direction, numeric, int, numeric, text);
 
 CREATE OR REPLACE FUNCTION binary_place_trade_atomic(
   p_user_id uuid,
@@ -126,8 +134,7 @@ DECLARE
   v_entry_price numeric;
   v_trade_id uuid := gen_random_uuid();
 BEGIN
-  -- Lock wallet row and check balance. Replace 'wallets' with your actual wallet table.
-  -- Example wallet table (developer must adapt): wallets(user_id uuid PRIMARY KEY, balance numeric)
+  -- Lock wallet row and check balance. Replace 'wallets' with your actual wallet table if different.
   SELECT balance INTO v_balance FROM wallets WHERE user_id = p_user_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'wallet_not_found';
@@ -136,7 +143,7 @@ BEGIN
     RAISE EXCEPTION 'insufficient_funds';
   END IF;
 
-  -- Determine entry price: latest known price (most recent close) for the asset at base interval (60s)
+  -- Determine entry price: latest known price (most recent close) for the asset
   SELECT close INTO v_entry_price FROM binary_market_ticks WHERE asset_id = p_asset_id ORDER BY timestamp DESC LIMIT 1;
   IF v_entry_price IS NULL THEN
     -- If no tick exists yet, fail — the simulator must be running
@@ -156,7 +163,5 @@ BEGIN
 
   RETURN v_trade_id;
 END; $$;
-
--- NOTE: The developer must adapt the above RPC to update the correct wallet table and follow the project's balance ledger (for example, if the project uses ledger-style rows, perform an insert into ledger instead of direct wallet update).
 
 COMMIT;
